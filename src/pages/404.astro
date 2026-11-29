@@ -1,0 +1,11 @@
+---
+import Base from '../layouts/Base.astro';
+import { url } from '../lib/data';
+---
+<Base title="Card Not Found">
+  <div class="page-head">
+    <p class="eyebrow">Not Found</p>
+    <h1>This Card Isn't in the Catalog</h1>
+    <p>The address may be mistyped, or the card may have been refiled. <a href={url()}>Search the cabinet</a> or browse the <a href={url('shelf-list/')}>shelf list</a>.</p>
+  </div>
+</Base>

@@ -1,0 +1,41 @@
+---
+import Base from '../layouts/Base.astro';
+import Stamp from '../components/Stamp.astro';
+import { words, chapterTitle, seeAlso, cardUrl, drawerUrl, wordsInChapter } from '../lib/data';
+
+export function getStaticPaths() {
+  return words.map((w) => ({ params: { slug: w.slug }, props: { word: w } }));
+}
+const { word } = Astro.props;
+const others = seeAlso(word);
+const drawer = wordsInChapter(word.chapter);
+const at = drawer.indexOf(word);
+const prev = drawer[at - 1];
+const next = drawer[at + 1];
+const headClass = word.term.length > 44 ? 'xlong' : word.term.length > 22 ? 'long' : undefined;
+---
+<Base title={word.term} description={word.summary}>
+  <div class="card-stage">
+    <article class="card" style={`view-transition-name: card-${word.slug}`} aria-labelledby="term">
+      <div class="card-head">
+        <div class="callno">{word.chapter}.{word.pdf_page}</div>
+        <Stamp when={word.when} source={word.date_source} />
+        <h1 id="term" class={headClass}>{word.term}</h1>
+      </div>
+      <div class:list={['body', { dense: word.summary.length > 200 }]}>
+        <p>{word.summary}</p>
+        {others.length > 0 && (
+          <p class="tracing">See also: {others.map((o, i) => <>{i > 0 && ', '}<a href={cardUrl(o)}>{o.term} ({o.chapter}.{o.pdf_page})</a></>)}</p>
+        )}
+      </div>
+      <div class="card-foot">
+        <a href={drawerUrl(word.chapter)}>Chapter {word.chapter}: {chapterTitle(word.chapter)}</a>
+        <span>Page {word.pdf_page}</span>
+      </div>
+    </article>
+    <nav class="card-nav" aria-label="Cards in this drawer">
+      {prev ? <a href={cardUrl(prev)}>Previous: {prev.term}</a> : <span class="muted">First card in the drawer</span>}
+      {next ? <a href={cardUrl(next)}>Next: {next.term}</a> : <span class="muted">Last card in the drawer</span>}
+    </nav>
+  </div>
+</Base>

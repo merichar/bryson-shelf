@@ -1,0 +1,46 @@
+---
+import { ClientRouter } from 'astro:transitions';
+import '../styles/catalog.css';
+import { url } from '../lib/data';
+
+interface Props {
+  title: string;
+  description?: string;
+  current?: 'cabinet' | 'shelf-list';
+}
+const { title, description = 'A card catalog of the words and phrases explained in Bill Bryson’s history of American English.', current } = Astro.props;
+const fullTitle = title === 'Made in America' ? title : `${title} | Made in America`;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="icon" type="image/svg+xml" href={url("favicon.svg")} />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Libre+Franklin:wght@400;600;800;900&display=swap" />
+    <ClientRouter />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="wrap">
+        <a class="site-name" href={url()}>Made in America</a>
+        <nav class="site-nav" aria-label="Main">
+          <a href={url()} aria-current={current === 'cabinet' ? 'page' : undefined}>Cabinet</a>
+          <a href={url('shelf-list/')} aria-current={current === 'shelf-list' ? 'page' : undefined}>Shelf List</a>
+        </nav>
+      </div>
+    </header>
+    <main class="wrap">
+      <slot />
+    </main>
+    <footer class="site-footer">
+      <div class="wrap">
+        <p>Entries summarize Bill Bryson's <cite>Made in America: An Informal History of the English Language in the United States</cite>.</p>
+      </div>
+    </footer>
+  </body>
+</html>

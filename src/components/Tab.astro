@@ -1,0 +1,14 @@
+---
+import type { Word } from '../lib/data';
+import { cardUrl } from '../lib/data';
+
+interface Props {
+  word: Word;
+}
+const { word } = Astro.props;
+---
+<li>
+  <a class="tab" href={cardUrl(word)} title={word.term} style={`view-transition-name: card-${word.slug}`}>
+    <span class="t">{word.term}</span><span class="yr">{word.when || 'undated'}</span>
+  </a>
+</li>

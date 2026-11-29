@@ -1,0 +1,16 @@
+---
+import { stampLabel } from '../lib/text';
+
+interface Props {
+  when: string;
+  source: string;
+}
+const { when, source } = Astro.props;
+const era = source === 'era';
+const label = stampLabel(when, source);
+---
+{when && (
+  <div class:list={['stamp', { era, long: label.length > 7 }]} aria-label={`${era ? 'Era' : 'Dated'} ${when}`}>
+    <small aria-hidden="true">{era ? 'ERA' : 'STATED'}</small><b aria-hidden="true">{label}</b>
+  </div>
+)}

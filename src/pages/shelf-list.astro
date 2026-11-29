@@ -1,0 +1,145 @@
+---
+import Base from '../layouts/Base.astro';
+import { words, chapters, cardUrl, url } from '../lib/data';
+
+const eras = [
+  ['0-1599', 'Before 1600'],
+  ['1600-1699', '1600s'],
+  ['1700-1799', '1700s'],
+  ['1800-1849', '1800-49'],
+  ['1850-1899', '1850-99'],
+  ['1900-1949', '1900-49'],
+  ['1950-2100', '1950 and Later'],
+  ['none', 'Undated'],
+];
+---
+<Base title="Shelf List" current="shelf-list" description="Every card in the Made in America catalog on one sortable list.">
+  <div class="page-head">
+    <h1>Shelf List</h1>
+    <p>Every card in the catalog on one list, in drawer order. Sort by a column or narrow the list with the filters.</p>
+  </div>
+
+  <div class="filters" id="filters">
+    <div class="field q">
+      <label for="sq">Search Words</label>
+      <input id="sq" type="search" placeholder="e.g., teria" autocomplete="off" spellcheck="false" />
+    </div>
+    <div class="field">
+      <label for="sc">Chapter</label>
+      <select id="sc">
+        <option value="">All Chapters</option>
+        {chapters.map((c) => <option value={c.number}>{c.number}. {c.title}</option>)}
+      </select>
+    </div>
+    <div class="field">
+      <label for="se">Era</label>
+      <select id="se">
+        <option value="">Any Era</option>
+        {eras.map(([v, l]) => <option value={v}>{l}</option>)}
+      </select>
+    </div>
+  </div>
+  <p class="status" id="shelf-status" aria-live="polite"></p>
+
+  <div class="ledger-box">
+    <table class="ledger" id="ledger">
+      <caption>{words.length.toLocaleString('en-US')} cards</caption>
+      <thead>
+        <tr>
+          <th scope="col" data-key="t"><button type="button">Word or Phrase <span aria-hidden="true"></span></button></th>
+          <th scope="col" data-key="y"><button type="button">When <span aria-hidden="true"></span></button></th>
+          <th scope="col" data-key="c" aria-sort="ascending"><button type="button">Chapter <span aria-hidden="true">&#9650;</span></button></th>
+          <th scope="col" data-key="p"><button type="button">Page <span aria-hidden="true"></span></button></th>
+          <th scope="col">Summary</th>
+        </tr>
+      </thead>
+      <tbody>
+        {words.map((w) => (
+          <tr data-i={w.index} data-c={w.chapter} data-p={w.pdf_page} data-y={w.year ?? ''} data-f={w.folded}>
+            <td class="w"><a href={cardUrl(w)}>{w.term}</a></td>
+            <td class="n">{w.when || 'Undated'}{w.date_source === 'era' && <span class="era-mark" title="Date from the period the passage covers">ERA</span>}</td>
+            <td class="n">{w.chapter}</td>
+            <td class="n">{w.pdf_page}</td>
+            <td class="s">{w.summary}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+  <p class="download"><a href={url('made-in-america-words.csv')} download>Download the shelf list as a CSV file</a></p>
+</Base>
+
+<script>
+  import { fold, matchTier } from '../lib/text';
+
+  function setup() {
+    const table = document.getElementById('ledger') as HTMLTableElement | null;
+    if (!table) return;
+    const body = table.tBodies[0];
+    const rows = [...body.rows];
+    const q = document.getElementById('sq') as HTMLInputElement;
+    const ch = document.getElementById('sc') as HTMLSelectElement;
+    const era = document.getElementById('se') as HTMLSelectElement;
+    const status = document.getElementById('shelf-status')!;
+    const terms = new Map(rows.map((r) => [r, r.dataset.f!]));
+    let key = 'c';
+    let dir = 1;
+
+    const num = (r: HTMLTableRowElement, k: string) => {
+      const v = r.dataset[k];
+      return v === '' || v === undefined ? null : Number(v);
+    };
+
+    function sort() {
+      const sorted = rows.slice().sort((a, b) => {
+        if (key === 't') return terms.get(a)!.localeCompare(terms.get(b)!) * dir || num(a, 'i')! - num(b, 'i')!;
+        const x = num(a, key), y = num(b, key);
+        if (x === null && y === null) return num(a, 'i')! - num(b, 'i')!;
+        if (x === null) return 1;
+        if (y === null) return -1;
+        return (x - y) * dir || num(a, 'i')! - num(b, 'i')!;
+      });
+      body.append(...sorted);
+      table!.querySelectorAll<HTMLTableCellElement>('th[data-key]').forEach((th) => {
+        const on = th.dataset.key === key;
+        if (on) th.setAttribute('aria-sort', dir > 0 ? 'ascending' : 'descending');
+        else th.removeAttribute('aria-sort');
+        th.querySelector('span')!.textContent = on ? (dir > 0 ? '▲' : '▼') : '';
+      });
+    }
+
+    function filter() {
+      const f = fold(q.value);
+      const c = ch.value;
+      const e = era.value;
+      const [lo, hi] = e && e !== 'none' ? e.split('-').map(Number) : [-1, 1e9];
+      let shown = 0;
+      for (const r of rows) {
+        const y = num(r, 'y');
+        const ok =
+          (!c || r.dataset.c === c) &&
+          (!e || (e === 'none' ? y === null : y !== null && y >= lo && y <= hi)) &&
+          (f.length < 2 || matchTier(r.dataset.f!, f) > 0);
+        r.hidden = !ok;
+        if (ok) shown++;
+      }
+      const active = f.length >= 2 || c || e;
+      status.textContent = active ? `${shown.toLocaleString('en-US')} of ${rows.length.toLocaleString('en-US')} cards shown.` : '';
+    }
+
+    table.querySelectorAll<HTMLButtonElement>('th[data-key] button').forEach((b) =>
+      b.addEventListener('click', () => {
+        const k = b.parentElement!.dataset.key!;
+        if (k === key) dir = -dir;
+        else { key = k; dir = 1; }
+        sort();
+      }),
+    );
+    let timer = 0;
+    q.addEventListener('input', () => { clearTimeout(timer); timer = window.setTimeout(filter, 120); });
+    ch.addEventListener('change', filter);
+    era.addEventListener('change', filter);
+  }
+
+  document.addEventListener('astro:page-load', setup);
+</script>

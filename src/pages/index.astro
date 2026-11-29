@@ -1,0 +1,199 @@
+---
+import Base from '../layouts/Base.astro';
+import { chapters, shortTitle, wordsInChapter, words, drawerUrl, url } from '../lib/data';
+import { OPEN_LIMIT, SEARCH_MIN, INSIDE_MIN } from '../lib/text';
+
+const examples = ['skedaddle', 'O.K.', 'hello', 'teria', 'jazz'];
+---
+<Base title="Made in America" current="cabinet">
+  <div class="mast">
+    <h1>Made in America</h1>
+    <p>A card catalog of the {words.length.toLocaleString('en-US')} words and phrases explained in Bill Bryson's history of American English, filed by chapter and stamped with their dates.</p>
+    <div class="search" role="search">
+      <label for="q">Search the Catalog</label>
+      <input id="q" type="search" placeholder="Type a word, e.g., skedaddle" autocomplete="off" spellcheck="false" />
+      <div class="try">
+        <span id="try-label">Try:</span>
+        {examples.map((e) => <button type="button" data-q={e} aria-label={`Search for ${e}`}>{e}</button>)}
+      </div>
+      <p class="status" id="status" aria-live="polite"></p>
+    </div>
+  </div>
+
+  <ul
+    class="cabinet"
+    id="cabinet"
+    aria-label="Chapters"
+    lang="en"
+    data-base={url()}
+    data-search-min={SEARCH_MIN}
+    data-inside-min={INSIDE_MIN}
+    data-open-limit={OPEN_LIMIT}
+  >
+    {chapters.map((c) => {
+      const n = wordsInChapter(c.number).length;
+      return (
+        <li data-ch={c.number}>
+          <a class="drawer" href={drawerUrl(c.number)} title={c.title}>
+            <div class="holder">
+              <div class="slip">
+                <b>{c.number}</b><span>{shortTitle(c.number)}</span>
+                <small class="count" data-total={n}>{n} cards</small>
+              </div>
+            </div>
+            <div class="pull" aria-hidden="true"></div>
+          </a>
+        </li>
+      );
+    })}
+  </ul>
+
+  <div class="key">
+    <span><span class="stamp" aria-hidden="true"><small>STATED</small><b>1839</b></span>A date the book gives</span>
+    <span><span class="stamp era" aria-hidden="true"><small>ERA</small><b>c. 1620</b></span>The period the passage covers</span>
+  </div>
+</Base>
+
+<script>
+  import { navigate } from 'astro:transitions/client';
+  import { fold, matchTier } from '../lib/text';
+
+  type Entry = { term: string; slug: string; ch: number; page: number; when: string; f: string; tier?: number };
+
+  let index: Entry[] | null = null;
+  let loading: Promise<Entry[]> | null = null;
+  let lastQ = '';
+  let matches: Entry[] = [];
+
+  const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+
+  function load(base: string): Promise<Entry[]> {
+    if (index) return Promise.resolve(index);
+    loading ??= fetch(`${base}headwords.json`)
+      .then((r) => r.json())
+      .then((rows: [string, string, number, number, string][]) => {
+        index = rows.map(([term, slug, ch, page, when]) => ({ term, slug, ch, page, when, f: fold(term) }));
+        return index;
+      });
+    return loading;
+  }
+
+  function highlight(term: string, raw: string): string {
+    const low = term.toLowerCase();
+    let i = -1;
+    for (let k = low.indexOf(raw); raw && k >= 0; k = low.indexOf(raw, k + 1)) {
+      if (k === 0 || /[\s\-/]/.test(low[k - 1])) { i = k; break; }
+    }
+    if (i < 0 && raw) i = low.indexOf(raw);
+    if (i < 0) return esc(term);
+    return esc(term.slice(0, i)) + '<mark>' + esc(term.slice(i, i + raw.length)) + '</mark>' + esc(term.slice(i + raw.length));
+  }
+
+  function tabs(list: Entry[], base: string, raw: string): string {
+    if (!list.length) return '';
+    return `<ul class="tabs">${list.map((e) => `<li><a class="tab" href="${base}${e.slug}/" title="${esc(e.term)}" style="view-transition-name: card-${e.slug}"><span class="t">${highlight(e.term, raw)}</span><span class="yr">${esc(e.when || 'undated')}</span></a></li>`).join('')}</ul>`;
+  }
+
+  function render(cab: HTMLElement, q: string, raw: string) {
+    const base = cab.dataset.base!;
+    const min = Number(cab.dataset.searchMin);
+    const limit = Number(cab.dataset.openLimit);
+    const status = document.getElementById('status')!;
+    cab.querySelectorAll('li.tray').forEach((t) => t.remove());
+    matches = [];
+    if (q.length >= min && index) {
+      for (const e of index) {
+        const tier = matchTier(e.f, q);
+        if (tier) { e.tier = tier; matches.push(e); }
+      }
+      matches.sort((a, b) => a.tier! - b.tier! || Number(b.f.startsWith(q)) - Number(a.f.startsWith(q)) || a.ch - b.ch || a.page - b.page);
+    }
+    const byCh = new Map<number, Entry[]>();
+    for (const e of matches) byCh.set(e.ch, [...(byCh.get(e.ch) ?? []), e]);
+    const searching = q.length >= min;
+    const opening = searching && matches.length > 0 && matches.length <= limit;
+    const items = [...cab.querySelectorAll<HTMLLIElement>(':scope > li[data-ch]')];
+    items.forEach((li) => {
+      const ch = Number(li.dataset.ch);
+      const hits = byCh.get(ch)?.length ?? 0;
+      const drawer = li.querySelector('.drawer')!;
+      const count = li.querySelector<HTMLElement>('.count')!;
+      drawer.classList.toggle('peek', searching && hits > 0);
+      drawer.classList.toggle('shut', searching && hits === 0);
+      count.classList.toggle('hit', searching && hits > 0);
+      count.textContent = !searching ? `${count.dataset.total} cards` : hits ? `${hits} ${hits === 1 ? 'match' : 'matches'}` : '';
+    });
+    if (opening) {
+      for (let r = 0; r < items.length; r += 3) {
+        const row = items.slice(r, r + 3);
+        const groups = row
+          .map((li) => {
+            const ch = Number(li.dataset.ch);
+            const list = byCh.get(ch);
+            if (!list) return '';
+            const title = li.querySelector('.slip span')!.textContent;
+            const inside = list.filter((e) => e.tier === 2);
+            return `<div class="group"><h2 class="guide"><a href="${base}chapter-${ch}/">Drawer ${ch}: ${esc(title ?? '')}</a></h2>${tabs(list.filter((e) => e.tier === 1), base, raw)}${inside.length ? `<p class="divider">Also Inside Words</p>${tabs(inside, base, raw)}` : ''}</div>`;
+          })
+          .join('');
+        if (groups) row[row.length - 1].insertAdjacentHTML('afterend', `<li class="tray">${groups}</li>`);
+      }
+    }
+    const drawers = byCh.size;
+    status.textContent = !q ? ''
+      : !searching ? 'Keep typing: search starts at two letters.'
+      : !index ? 'Loading the catalog.'
+      : !matches.length ? `No cards match “${raw}.”`
+      : matches.length > limit ? `${matches.length} cards match. Keep typing to open the drawers.`
+      : `${matches.length} ${matches.length === 1 ? 'card matches' : 'cards match'} in ${drawers} ${drawers === 1 ? 'drawer' : 'drawers'}.${matches.length === 1 ? ' Press Enter to pull it.' : ''}`;
+  }
+
+  function setup() {
+    const cab = document.getElementById('cabinet');
+    const input = document.getElementById('q') as HTMLInputElement | null;
+    if (!cab || !input) return;
+    const base = cab.dataset.base!;
+    let timer = 0;
+
+    const go = (now = false) => {
+      const raw = input.value.trim().toLowerCase();
+      const q = fold(input.value);
+      try { sessionStorage.setItem('mia-q', input.value); } catch { /* storage unavailable */ }
+      const run = () => {
+        if (q === lastQ && index) return;
+        lastQ = q;
+        const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (!now && motion && document.startViewTransition) document.startViewTransition(() => render(cab, q, raw));
+        else render(cab, q, raw);
+      };
+      if (q.length >= Number(cab.dataset.searchMin) && !index) load(base).then(() => { lastQ = ''; run(); });
+      else run();
+    };
+
+    lastQ = '';
+    try { input.value = sessionStorage.getItem('mia-q') ?? ''; } catch { /* storage unavailable */ }
+    if (input.value) go(true);
+
+    input.addEventListener('focus', () => { load(base); }, { once: true });
+    input.addEventListener('input', () => { clearTimeout(timer); timer = window.setTimeout(() => go(), 90); });
+    input.addEventListener('keydown', async (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      clearTimeout(timer);
+      await load(base);
+      lastQ = '';
+      render(cab, fold(input.value), input.value.trim().toLowerCase());
+      lastQ = fold(input.value);
+      if (matches.length === 1) navigate(`${base}${matches[0].slug}/`);
+    });
+    document.querySelector('.try')?.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-q]');
+      if (!b) return;
+      input.value = b.dataset.q!;
+      input.focus();
+      go();
+    });
+  }
+
+  document.addEventListener('astro:page-load', setup);
+</script>

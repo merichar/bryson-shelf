@@ -1,0 +1,29 @@
+---
+import Base from '../layouts/Base.astro';
+import Tab from '../components/Tab.astro';
+import { chapters, wordsInChapter, drawerUrl } from '../lib/data';
+
+export function getStaticPaths() {
+  return chapters.map((c) => ({ params: { n: String(c.number) }, props: { chapter: c } }));
+}
+const { chapter } = Astro.props;
+const cards = wordsInChapter(chapter.number);
+const prev = chapters[chapter.number - 2];
+const next = chapters[chapter.number];
+---
+<Base title={`Drawer ${chapter.number}: ${chapter.title}`} current="cabinet">
+  <div class="page-head">
+    <p class="eyebrow">Drawer {chapter.number}</p>
+    <h1>{chapter.title}</h1>
+    <p>{cards.length} cards, pages {chapter.pdf_pages[0]}-{chapter.pdf_pages[1]}.</p>
+  </div>
+  <div class="drawer-open">
+    <ul class="tabs" aria-label={`Cards in drawer ${chapter.number}`}>
+      {cards.map((w) => <Tab word={w} />)}
+    </ul>
+  </div>
+  <nav class="card-nav" aria-label="Drawers">
+    {prev ? <a href={drawerUrl(prev.number)}>Drawer {prev.number}: {prev.title}</a> : <span></span>}
+    {next ? <a href={drawerUrl(next.number)}>Drawer {next.number}: {next.title}</a> : <span></span>}
+  </nav>
+</Base>
