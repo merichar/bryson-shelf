@@ -39,11 +39,11 @@ const eras = [
       </select>
     </div>
   </div>
-  <p class="status" id="shelf-status" aria-live="polite"></p>
+  <p class="status" id="shelf-status" aria-live="polite">{words.length.toLocaleString('en-US')} cards.</p>
 
   <div class="ledger-box">
     <table class="ledger" id="ledger">
-      <caption>{words.length.toLocaleString('en-US')} cards</caption>
+      <caption class="visually-hidden">Every card in drawer order</caption>
       <thead>
         <tr>
           <th scope="col" data-key="t"><button type="button">Word or Phrase <span aria-hidden="true"></span></button></th>
@@ -124,7 +124,7 @@ const eras = [
         if (ok) shown++;
       }
       const active = f.length >= 2 || c || e;
-      status.textContent = active ? `${shown.toLocaleString('en-US')} of ${rows.length.toLocaleString('en-US')} cards shown.` : '';
+      status.textContent = active ? `${shown.toLocaleString('en-US')} of ${rows.length.toLocaleString('en-US')} cards shown.` : `${rows.length.toLocaleString('en-US')} cards.`;
     }
 
     table.querySelectorAll<HTMLButtonElement>('th[data-key] button').forEach((b) =>

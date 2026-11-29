@@ -145,7 +145,7 @@ a { color: inherit; }
 .filters select { font-family: var(--sign); font-size: .95rem; }
 .ledger-box { overflow-x: auto; background: var(--card); color: var(--card-ink); border-radius: 2px; box-shadow: 0 16px 28px -18px var(--shadow); }
 .ledger { width: 100%; border-collapse: collapse; font-family: var(--type); font-size: .9rem; }
-.ledger caption { text-align: left; padding: .6rem .9rem; font-family: var(--sign); font-size: .85rem; color: var(--card-muted); border-bottom: 2px solid var(--rule-red); }
+.ledger thead th { border-top: 2px solid var(--rule-red); }
 .ledger th, .ledger td { text-align: left; vertical-align: top; padding: .45rem .7rem; border-bottom: 1px solid var(--ledger-rule); }
 .ledger th { font-family: var(--sign); font-size: .7rem; letter-spacing: .1em; text-transform: uppercase; color: var(--card-muted); white-space: nowrap; background: var(--card); position: sticky; top: 0; z-index: 1; }
 .ledger th button { all: unset; cursor: pointer; display: inline-flex; gap: .3rem; align-items: center; }
