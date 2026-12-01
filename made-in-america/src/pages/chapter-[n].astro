@@ -1,29 +1,43 @@
 ---
 import Base from '../layouts/Base.astro';
 import Tab from '../components/Tab.astro';
-import { chapters, wordsInChapter, drawerUrl } from '../lib/data';
+import { chapters, filedInChapter, wordsInChapter, drawerUrl } from '../lib/data';
 
 export function getStaticPaths() {
   return chapters.map((c) => ({ params: { n: String(c.number) }, props: { chapter: c } }));
 }
 const { chapter } = Astro.props;
-const cards = wordsInChapter(chapter.number);
-const prev = chapters[chapter.number - 2];
-const next = chapters[chapter.number];
+const cards = filedInChapter(chapter.number);
 ---
 <Base title={`Drawer ${chapter.number}: ${chapter.title}`} current="cabinet">
-  <div class="page-head">
-    <p class="eyebrow">Drawer {chapter.number}</p>
-    <h1>{chapter.title}</h1>
-    <p>{cards.length} cards, pages {chapter.pdf_pages[0]}-{chapter.pdf_pages[1]}.</p>
+  <div class="drawer-head">
+    <div class="drawer-slot">
+      <div class="drawer full" style={`--vt: drawer-${chapter.number}`}>
+        <div class="holder">
+          <div class="slip">
+            <b>{chapter.number}</b><h1><span class="visually-hidden">Drawer {chapter.number}: </span>{chapter.title}</h1>
+            <small>{cards.length} cards</small>
+          </div>
+        </div>
+        <div class="pull" aria-hidden="true"></div>
+      </div>
+    </div>
   </div>
   <div class="drawer-open">
-    <ul class="tabs" aria-label={`Cards in drawer ${chapter.number}`}>
-      {cards.map((w) => <Tab word={w} />)}
+    <ul class="tabs" aria-label={`Cards in drawer ${chapter.number}`} style={[1, 2, 3, 4].map((k) => `--r${k}: ${Math.ceil(cards.length / k)}`).join('; ')}>
+      {cards.map((w, i) => <Tab word={w} class={[1, 2, 3, 4].filter((k) => (i + 1) % Math.ceil(cards.length / k) === 0 || i === cards.length - 1).map((k) => `end-${k}`).join(' ') || undefined} />)}
     </ul>
   </div>
-  <nav class="card-nav" aria-label="Drawers">
-    {prev ? <a href={drawerUrl(prev.number)}>Drawer {prev.number}: {prev.title}</a> : <span></span>}
-    {next ? <a href={drawerUrl(next.number)}>Drawer {next.number}: {next.title}</a> : <span></span>}
-  </nav>
 </Base>
+
+<script>
+  import { navigate } from 'astro:transitions/client';
+
+  // Escape closes an open drawer, back to the cabinet, unless a card is open over it.
+  function onKey(e: KeyboardEvent) {
+    if (e.key !== 'Escape' || e.defaultPrevented || !document.querySelector('.drawer-head')) return;
+    if (document.querySelector('dialog[open]')) return;
+    navigate(document.querySelector<HTMLAnchorElement>('.site-nav a')!.href);
+  }
+  document.addEventListener('keydown', onKey);
+</script>

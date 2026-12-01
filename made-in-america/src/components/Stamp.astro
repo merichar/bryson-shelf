@@ -8,9 +8,10 @@ interface Props {
 const { when, source } = Astro.props;
 const era = source === 'era';
 const label = stampLabel(when, source);
+const meaning = era ? 'A date supplied from the period the passage covers' : 'A date the book gives';
 ---
 {when && (
-  <div class:list={['stamp', { era, long: label.length > 7 }]} aria-label={`${era ? 'Era' : 'Dated'} ${when}`}>
-    <small aria-hidden="true">{era ? 'ERA' : 'STATED'}</small><b aria-hidden="true">{label}</b>
+  <div class:list={['stamp', { era, long: label.replace(/[[\]]/g, '').length > 7 }]} role="img" aria-label={`${era ? 'Supplied date' : 'Date'}: ${when}`} title={meaning}>
+    <b aria-hidden="true">{label}</b>
   </div>
 )}

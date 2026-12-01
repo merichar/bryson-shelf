@@ -3,23 +3,24 @@ import Base from '../layouts/Base.astro';
 import { chapters, shortTitle, wordsInChapter, words, drawerUrl, url } from '../lib/data';
 import { OPEN_LIMIT, SEARCH_MIN, INSIDE_MIN } from '../lib/text';
 
-const examples = ['skedaddle', 'O.K.', 'hello', 'teria', 'jazz'];
 ---
-<Base title="Made in America" current="cabinet">
+<Base title="Made in America" current="cabinet" home>
   <div class="mast">
     <h1>Made in America</h1>
-    <p>A card catalog of the {words.length.toLocaleString('en-US')} words and phrases explained in Bill Bryson's history of American English, filed by chapter and stamped with their dates.</p>
+    <p>A card catalog of the {words.length.toLocaleString('en-US')} words and phrases Bill Bryson explains in his history of American English, filed by chapter.</p>
     <div class="search" role="search">
       <label for="q">Search the Catalog</label>
-      <input id="q" type="search" placeholder="Type a word, e.g., skedaddle" autocomplete="off" spellcheck="false" />
-      <div class="try">
-        <span id="try-label">Try:</span>
-        {examples.map((e) => <button type="button" data-q={e} aria-label={`Search for ${e}`}>{e}</button>)}
+      <div class="q-wrap">
+        <input id="q" type="search" placeholder="Type a word" autocomplete="off" spellcheck="false" />
+        <kbd class="enter-hint" id="enter-hint" title="Press Enter to open the first card" hidden>&#x23CE;</kbd>
       </div>
-      <p class="status" id="status" aria-live="polite"></p>
+      <label class="bowdlerize" title="For delicate sensibilities. Hide slurs, sexual terms and profanity.&#10;(It's in the catalog.)"><input type="checkbox" id="bowdlerize" /> Bowdlerize</label>
+      <span class="or" aria-hidden="true">or</span>
+      <button type="button" class="pick" id="pick" aria-label="Pick a Card, Any Card">Pick a Card<span class="pick-more">, Any Card</span></button>
     </div>
   </div>
 
+  <p class="status cabinet-status" id="status" aria-live="polite">{words.length.toLocaleString('en-US')} cards.</p>
   <ul
     class="cabinet"
     id="cabinet"
@@ -32,13 +33,14 @@ const examples = ['skedaddle', 'O.K.', 'hello', 'teria', 'jazz'];
   >
     {chapters.map((c) => {
       const n = wordsInChapter(c.number).length;
+      const clean = wordsInChapter(c.number).filter((w) => !w.bowdlerize).length;
       return (
         <li data-ch={c.number}>
-          <a class="drawer" href={drawerUrl(c.number)} title={c.title}>
+          <a class="drawer" href={drawerUrl(c.number)} title={c.title} style={`--vt: drawer-${c.number}`}>
             <div class="holder">
               <div class="slip">
                 <b>{c.number}</b><span>{shortTitle(c.number)}</span>
-                <small class="count" data-total={n}>{n} cards</small>
+                <small class="count" data-total={n} data-clean={clean}>{n} cards</small>
               </div>
             </div>
             <div class="pull" aria-hidden="true"></div>
@@ -48,22 +50,25 @@ const examples = ['skedaddle', 'O.K.', 'hello', 'teria', 'jazz'];
     })}
   </ul>
 
-  <div class="key">
-    <span><span class="stamp" aria-hidden="true"><small>STATED</small><b>1839</b></span>A date the book gives</span>
-    <span><span class="stamp era" aria-hidden="true"><small>ERA</small><b>c. 1620</b></span>The period the passage covers</span>
-  </div>
 </Base>
 
 <script>
   import { navigate } from 'astro:transitions/client';
-  import { fold, matchTier } from '../lib/text';
+  import { openCard, openBoot, takeBoot } from '../lib/viewer';
+  import { bowdlerizeOn, byFiling, fold, matchTier, revealed, searchKey, setBowdlerize } from '../lib/text';
 
-  type Entry = { term: string; slug: string; ch: number; page: number; when: string; f: string; tier?: number };
+  type Entry = { term: string; slug: string; ch: number; page: number; when: string; f: string; hide: boolean; tier?: number };
 
   let index: Entry[] | null = null;
+  // Bowdlerize: hide slurs, sexual terms and profanity from search, open drawers and Pick a Card.
+  let bowdlerized = bowdlerizeOn();
   let loading: Promise<Entry[]> | null = null;
   let lastQ = '';
   let matches: Entry[] = [];
+  /** A drawer opened in full, with every card in its chapter, when a card's address is loaded directly. */
+  let openCh = 0;
+  /** Phones open drawers in a full-width row under the drawer's row; wider screens open them in the drawer's own slot. */
+  const narrow = matchMedia('(max-width: 760px)');
 
   const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
@@ -71,8 +76,9 @@ const examples = ['skedaddle', 'O.K.', 'hello', 'teria', 'jazz'];
     if (index) return Promise.resolve(index);
     loading ??= fetch(`${base}headwords.json`)
       .then((r) => r.json())
-      .then((rows: [string, string, number, number, string][]) => {
-        index = rows.map(([term, slug, ch, page, when]) => ({ term, slug, ch, page, when, f: fold(term) }));
+      .then((rows: [string, string, number, number, string, string[], number, string][]) => {
+        // A masked headword is also found by its real spelling, decoded here so it never appears in the page.
+        index = rows.map(([term, slug, ch, page, when, subjects, hide, reveal]) => ({ term, slug, ch, page, when, f: searchKey(term, reveal ? [...subjects, revealed(reveal)] : subjects), hide: hide === 1 }));
         return index;
       });
     return loading;
@@ -94,24 +100,36 @@ const examples = ['skedaddle', 'O.K.', 'hello', 'teria', 'jazz'];
     return `<ul class="tabs">${list.map((e) => `<li><a class="tab" href="${base}${e.slug}/" title="${esc(e.term)}" style="view-transition-name: card-${e.slug}"><span class="t">${highlight(e.term, raw)}</span><span class="yr">${esc(e.when || 'undated')}</span></a></li>`).join('')}</ul>`;
   }
 
+  /** Record a drawer slot's height so an open drawer fills at least its slot. */
+  function setSlot(cab: HTMLElement) {
+    const li = cab.querySelector<HTMLElement>(':scope > li[data-ch]:not(:has(.in-slot))');
+    if (li) cab.style.setProperty('--slot', `${li.offsetHeight}px`);
+  }
+
   function render(cab: HTMLElement, q: string, raw: string) {
     const base = cab.dataset.base!;
     const min = Number(cab.dataset.searchMin);
     const limit = Number(cab.dataset.openLimit);
     const status = document.getElementById('status')!;
-    cab.querySelectorAll('li.tray').forEach((t) => t.remove());
+    cab.querySelectorAll('li.tray, .group.in-slot').forEach((t) => t.remove());
     matches = [];
     if (q.length >= min && index) {
       for (const e of index) {
+        if (bowdlerized && e.hide) continue;
         const tier = matchTier(e.f, q);
         if (tier) { e.tier = tier; matches.push(e); }
       }
       matches.sort((a, b) => a.tier! - b.tier! || Number(b.f.startsWith(q)) - Number(a.f.startsWith(q)) || a.ch - b.ch || a.page - b.page);
     }
+    const searching = q.length >= min;
+    const full = !searching && openCh && index ? openCh : 0;
+    if (full) {
+      for (const e of index!) if (e.ch === full && !(bowdlerized && e.hide)) { e.tier = 1; matches.push(e); }
+      matches.sort((a, b) => byFiling(a.term, b.term) || a.page - b.page);
+    }
     const byCh = new Map<number, Entry[]>();
     for (const e of matches) byCh.set(e.ch, [...(byCh.get(e.ch) ?? []), e]);
-    const searching = q.length >= min;
-    const opening = searching && matches.length > 0 && matches.length <= limit;
+    const opening = full > 0 || (searching && matches.length > 0 && matches.length <= limit);
     const items = [...cab.querySelectorAll<HTMLLIElement>(':scope > li[data-ch]')];
     items.forEach((li) => {
       const ch = Number(li.dataset.ch);
@@ -120,8 +138,9 @@ const examples = ['skedaddle', 'O.K.', 'hello', 'teria', 'jazz'];
       const count = li.querySelector<HTMLElement>('.count')!;
       drawer.classList.toggle('peek', searching && hits > 0);
       drawer.classList.toggle('shut', searching && hits === 0);
+      drawer.classList.toggle('open', opening && hits > 0);
       count.classList.toggle('hit', searching && hits > 0);
-      count.textContent = !searching ? `${count.dataset.total} cards` : hits ? `${hits} ${hits === 1 ? 'match' : 'matches'}` : '';
+      count.textContent = !searching ? `${bowdlerized ? count.dataset.clean : count.dataset.total} cards` : hits ? `${hits} ${hits === 1 ? 'match' : 'matches'}` : '';
     });
     if (opening) {
       for (let r = 0; r < items.length; r += 3) {
@@ -133,19 +152,34 @@ const examples = ['skedaddle', 'O.K.', 'hello', 'teria', 'jazz'];
             if (!list) return '';
             const title = li.querySelector('.slip span')!.textContent;
             const inside = list.filter((e) => e.tier === 2);
-            return `<div class="group"><h2 class="guide"><a href="${base}chapter-${ch}/">Drawer ${ch}: ${esc(title ?? '')}</a></h2>${tabs(list.filter((e) => e.tier === 1), base, raw)}${inside.length ? `<p class="divider">Also Inside Words</p>${tabs(inside, base, raw)}` : ''}</div>`;
+            const body = `<h2 class="guide"><a href="${base}chapter-${ch}/">Drawer ${ch}: ${esc(title ?? '')}</a></h2>${tabs(list.filter((e) => e.tier === 1), base, raw)}${inside.length ? `<p class="divider">(Substring Matches)</p>${tabs(inside, base, raw)}` : ''}`;
+            if (!narrow.matches) li.insertAdjacentHTML('beforeend', `<div class="group in-slot">${body}</div>`);
+            return `<div class="group">${body}</div>`;
           })
           .join('');
-        if (groups) row[row.length - 1].insertAdjacentHTML('afterend', `<li class="tray">${groups}</li>`);
+        if (groups && narrow.matches) row[row.length - 1].insertAdjacentHTML('afterend', `<li class="tray">${groups}</li>`);
+      }
+      setSlot(cab);
+      // Bring the matches into view when none of them is on screen.
+      const shown = [...cab.querySelectorAll<HTMLElement>('.group')].filter((g) => g.offsetParent);
+      const onScreen = shown.some((g) => { const r = g.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; });
+      if (shown.length && !onScreen) {
+        const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+        shown[0].scrollIntoView({ block: 'nearest', behavior: motion ? 'smooth' : 'auto' });
       }
     }
     const drawers = byCh.size;
-    status.textContent = !q ? ''
+    const total = [...cab.querySelectorAll<HTMLElement>('.count')].reduce((n, c) => n + Number(bowdlerized ? c.dataset.clean : c.dataset.total), 0);
+    status.textContent = !q ? `${total.toLocaleString('en-US')} cards.`
       : !searching ? 'Keep typing: search starts at two letters.'
       : !index ? 'Loading the catalog.'
       : !matches.length ? `No cards match “${raw}.”`
       : matches.length > limit ? `${matches.length} cards match. Keep typing to open the drawers.`
-      : `${matches.length} ${matches.length === 1 ? 'card matches' : 'cards match'} in ${drawers} ${drawers === 1 ? 'drawer' : 'drawers'}.${matches.length === 1 ? ' Press Enter to pull it.' : ''}`;
+      : matches.length === 1 ? 'One card matches. Press Enter to open it.'
+      : `${matches.length} cards match in ${drawers} ${drawers === 1 ? 'drawer' : 'drawers'}.`;
+    const single = searching && !!index && matches.length === 1;
+    status.classList.toggle('visually-hidden', single);
+    document.getElementById('enter-hint')!.hidden = !(searching && !!index && matches.length > 0);
   }
 
   function setup() {
@@ -163,7 +197,7 @@ const examples = ['skedaddle', 'O.K.', 'hello', 'teria', 'jazz'];
         if (q === lastQ && index) return;
         lastQ = q;
         const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
-        if (!now && motion && document.startViewTransition) document.startViewTransition(() => render(cab, q, raw));
+        if (!now && motion && document.startViewTransition) document.startViewTransition(() => render(cab, q, raw)).ready.catch(() => {});
         else render(cab, q, raw);
       };
       if (q.length >= Number(cab.dataset.searchMin) && !index) load(base).then(() => { lastQ = ''; run(); });
@@ -171,11 +205,76 @@ const examples = ['skedaddle', 'O.K.', 'hello', 'teria', 'jazz'];
     };
 
     lastQ = '';
+    openCh = 0;
     try { input.value = sessionStorage.getItem('mia-q') ?? ''; } catch { /* storage unavailable */ }
-    if (input.value) go(true);
+    // Search for a subject heading followed from a card, then drop it from the address.
+    const asked = new URLSearchParams(location.search).get('q');
+    if (asked !== null) {
+      input.value = asked;
+      try { sessionStorage.setItem('mia-q', asked); } catch { /* storage unavailable */ }
+      history.replaceState(history.state, '', location.pathname + location.hash);
+    }
+    const bowd = document.getElementById('bowdlerize') as HTMLInputElement | null;
+    bowdlerized = bowdlerizeOn();
+    // Count only the cards Bowdlerize leaves showing.
+    if (!input.value.trim()) {
+      const total = [...cab.querySelectorAll<HTMLElement>('.count')].reduce((n, c) => n + Number(bowdlerized ? c.dataset.clean : c.dataset.total), 0);
+      document.getElementById('status')!.textContent = `${total.toLocaleString('en-US')} cards.`;
+    }
+    if (bowd) {
+      bowd.checked = bowdlerized;
+      bowd.addEventListener('change', async () => {
+        bowdlerized = bowd.checked;
+        setBowdlerize(bowdlerized);
+        await load(base);
+        lastQ = '';
+        render(cab, fold(input.value), input.value.trim().toLowerCase());
+        lastQ = fold(input.value);
+      });
+    }
+    const boot = takeBoot();
+    const tabFor = (slug: string) => [...cab.querySelectorAll<HTMLAnchorElement>('a.tab')].find((a) => a.offsetParent && a.pathname.endsWith(`/${slug}/`));
+    if (boot) {
+      // When a card's address was loaded directly, open its search or its whole drawer, then the card.
+      input.value = boot.q;
+      load(base).then(() => {
+        render(cab, fold(input.value), input.value.trim().toLowerCase());
+        let tab = tabFor(boot.slug);
+        if (!tab) {
+          input.value = '';
+          boot.q = '';
+          try { sessionStorage.setItem('mia-q', ''); } catch { /* storage unavailable */ }
+          openCh = boot.ch;
+          render(cab, '', '');
+          tab = tabFor(boot.slug);
+        }
+        lastQ = fold(input.value);
+        if (!tab) return;
+        openBoot(tab, boot);
+        // Shut a whole drawer opened only as the card's deck when the card closes.
+        if (openCh) {
+          const shut = (e: Event) => {
+            if (!(e.target as Element).matches?.('dialog.viewer')) return;
+            document.removeEventListener('close', shut, true);
+            setTimeout(() => {
+              if (!openCh) return;
+              const ch = openCh;
+              openCh = 0;
+              lastQ = '\u0000';
+              render(cab, '', '');
+              lastQ = '';
+              cab.querySelector<HTMLElement>(`li[data-ch="${ch}"] .drawer`)?.focus();
+            });
+          };
+          document.addEventListener('close', shut, true);
+        }
+      });
+    } else if (input.value) go(true);
 
     input.addEventListener('focus', () => { load(base); }, { once: true });
-    input.addEventListener('input', () => { clearTimeout(timer); timer = window.setTimeout(() => go(), 90); });
+    new ResizeObserver(() => setSlot(cab)).observe(cab);
+    narrow.onchange = () => { if (input.value || openCh) { lastQ = '\u0000'; go(true); } };
+    input.addEventListener('input', () => { openCh = 0; clearTimeout(timer); timer = window.setTimeout(() => go(), 90); });
     input.addEventListener('keydown', async (e) => {
       if (e.key !== 'Enter') return;
       e.preventDefault();
@@ -184,16 +283,39 @@ const examples = ['skedaddle', 'O.K.', 'hello', 'teria', 'jazz'];
       lastQ = '';
       render(cab, fold(input.value), input.value.trim().toLowerCase());
       lastQ = fold(input.value);
-      if (matches.length === 1) navigate(`${base}${matches[0].slug}/`);
+      if (matches.length) pull(matches[0].slug);
     });
-    document.querySelector('.try')?.addEventListener('click', (e) => {
-      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-q]');
-      if (!b) return;
-      input.value = b.dataset.q!;
-      input.focus();
-      go();
+    // Pick a Card: clear the search and open a random card, with its whole drawer as the deck.
+    document.getElementById('pick')?.addEventListener('click', async () => {
+      await load(base);
+      if (!index?.length) return;
+      const pool = bowdlerized ? index.filter((x) => !x.hide) : index;
+      const e = pool[Math.floor(Math.random() * pool.length)];
+      input.value = '';
+      clearTimeout(timer);
+      navigate(`${base}${e.slug}/`);
     });
+    /** Open a card over the cabinet from its tab, or load its page when no tab is showing. */
+    function pull(slug: string) {
+      const tab = [...cab.querySelectorAll<HTMLAnchorElement>('a.tab')].find((a) => a.offsetParent && a.pathname.endsWith(`/${slug}/`));
+      if (tab) openCard(tab);
+      else navigate(`${base}${slug}/`);
+    }
   }
 
   document.addEventListener('astro:page-load', setup);
+  // Escape with no card open highlights the search term so typing replaces it; a second Escape clears it.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open]')) return;
+    const input = document.getElementById('q') as HTMLInputElement | null;
+    if (!input) return;
+    e.preventDefault();
+    const highlighted = document.activeElement === input && input.selectionStart === 0 && input.selectionEnd === input.value.length;
+    if (input.value && highlighted) {
+      input.value = '';
+      input.dispatchEvent(new Event('input'));
+    }
+    input.focus();
+    input.select();
+  });
 </script>

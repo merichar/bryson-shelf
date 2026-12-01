@@ -1,15 +1,21 @@
 ---
 import { ClientRouter } from 'astro:transitions';
 import '../styles/catalog.css';
-import { url } from '../lib/data';
+import { url, parentUrl, siteOrigin } from '../lib/data';
 
 interface Props {
   title: string;
   description?: string;
-  current?: 'cabinet' | 'shelf-list';
+  current?: 'cabinet' | 'shelf-list' | 'colophon';
+  /** A card page: with JavaScript on, it opens the card over the cabinet or shelf list instead. */
+  boot?: boolean;
+  /** The home page, whose masthead names the site, so the header shows only the parent. */
+  home?: boolean;
 }
-const { title, description = 'A card catalog of the words and phrases explained in Bill Bryson’s history of American English.', current } = Astro.props;
+const { boot = false, home = false, title, description = 'A card catalog of the words and phrases Bill Bryson explains in his history of American English.', current } = Astro.props;
 const fullTitle = title === 'Made in America' ? title : `${title} | Made in America`;
+const canonical = new URL(Astro.url.pathname, siteOrigin).href;
+const preview = new URL(url('images/preview.jpg'), siteOrigin).href;
 ---
 <!doctype html>
 <html lang="en">
@@ -18,29 +24,73 @@ const fullTitle = title === 'Made in America' ? title : `${title} | Made in Amer
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>{fullTitle}</title>
     <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Made in America" />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={preview} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="The Made in America card catalog: a wooden cabinet of 21 labeled drawers under a search box." />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" type="image/svg+xml" href={url("favicon.svg")} />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Libre+Franklin:wght@400;600;800;900&display=swap" />
+    {boot && (
+      <script is:inline>
+        // Hide the standalone card while the viewer opens it over the cabinet.
+        document.documentElement.classList.add('card-boot');
+      </script>
+    )}
+    <script is:inline>
+      // Hand history events to the card viewer before the router sees them.
+      addEventListener('popstate', (e) => window.miaPopState?.(e));
+    </script>
     <ClientRouter />
   </head>
   <body>
     <header class="site-header">
       <div class="wrap">
-        <a class="site-name" href={url()}>Made in America</a>
+        <span class="site-id">{!home && <a class="site-name" href={url()}>Made in America</a>}<a class="site-parent" href={parentUrl}>Bill Bryson</a></span>
         <nav class="site-nav" aria-label="Main">
           <a href={url()} aria-current={current === 'cabinet' ? 'page' : undefined}>Cabinet</a>
           <a href={url('shelf-list/')} aria-current={current === 'shelf-list' ? 'page' : undefined}>Shelf List</a>
+          <a href={url('colophon/')} aria-current={current === 'colophon' ? 'page' : undefined}>Colophon</a>
         </nav>
       </div>
     </header>
     <main class="wrap">
       <slot />
     </main>
-    <footer class="site-footer">
-      <div class="wrap">
-        <p>Entries summarize Bill Bryson's <cite>Made in America: An Informal History of the English Language in the United States</cite>.</p>
-      </div>
-    </footer>
+    <script>
+      import '../lib/viewer';
+      // Opening a drawer from the cabinet, or going back: mark the page so only this move plays the drawer animation,
+      // and let the drawer's cards move as one block by holding back their own transition names until it ends.
+      // Mark the move before the old page is captured, so its drawer front gets its name in time.
+      document.addEventListener('astro:before-preparation', (e) => {
+        const toDrawer = Boolean(document.getElementById('cabinet')) && /\/chapter-\d+\/$/.test(e.to.pathname);
+        const toCabinet = Boolean(document.querySelector('.drawer-open')) && e.to.pathname === new URL(document.querySelector<HTMLAnchorElement>('.site-nav a')!.href).pathname;
+        if (toDrawer || toCabinet) document.documentElement.classList.add('drawer-move');
+      });
+      document.addEventListener('astro:before-swap', (e) => {
+        const toDrawer = Boolean(document.getElementById('cabinet')) && Boolean(e.newDocument.querySelector('.drawer-open'));
+        const toCabinet = Boolean(document.querySelector('.drawer-open')) && Boolean(e.newDocument.getElementById('cabinet'));
+        if (!toDrawer && !toCabinet) return;
+        document.documentElement.classList.add('drawer-move');
+        e.newDocument.documentElement.classList.add('drawer-move');
+        const cards = e.newDocument.querySelectorAll<HTMLElement>('.drawer-open .tab');
+        cards.forEach((a) => { a.dataset.vt = a.style.viewTransitionName; a.style.viewTransitionName = 'none'; });
+        e.viewTransition.finished.finally(() => {
+          document.documentElement.classList.remove('drawer-move');
+          document.querySelectorAll<HTMLElement>('.drawer-open .tab[data-vt]').forEach((a) => {
+            a.style.viewTransitionName = a.dataset.vt!;
+            delete a.dataset.vt;
+          });
+        });
+      });
+    </script>
   </body>
 </html>

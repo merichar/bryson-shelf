@@ -1,31 +1,40 @@
 ---
 import Base from '../layouts/Base.astro';
 import Stamp from '../components/Stamp.astro';
-import { words, chapterTitle, seeAlso, cardUrl, drawerUrl, wordsInChapter } from '../lib/data';
+import { words, chapterTitle, seeAlso, cardUrl, drawerUrl, filedInChapter, reportUrl, url } from '../lib/data';
+import { keepAffixes } from '../lib/text';
 
 export function getStaticPaths() {
   return words.map((w) => ({ params: { slug: w.slug }, props: { word: w } }));
 }
 const { word } = Astro.props;
 const others = seeAlso(word);
-const drawer = wordsInChapter(word.chapter);
+const drawer = filedInChapter(word.chapter);
 const at = drawer.indexOf(word);
 const prev = drawer[at - 1];
 const next = drawer[at + 1];
 const headClass = word.term.length > 44 ? 'xlong' : word.term.length > 22 ? 'long' : undefined;
 ---
-<Base title={word.term} description={word.summary}>
-  <div class="card-stage">
+<Base title={word.term} description={word.summary} boot>
+  <div class="card-stage" data-slug={word.slug} data-ch={word.chapter}>
     <article class="card" style={`view-transition-name: card-${word.slug}`} aria-labelledby="term">
       <div class="card-head">
         <div class="callno">{word.chapter}.{word.pdf_page}</div>
         <Stamp when={word.when} source={word.date_source} />
-        <h1 id="term" class={headClass}>{word.term}</h1>
+        {word.tone === 'satire' && <div class="stamp satire" role="img" aria-label="Satire" title="A parody term, coined to ridicule its target"><b aria-hidden="true">Satire</b></div>}
+        <h1 id="term" class={headClass}>{keepAffixes(word.term)}</h1>
+        {word.reveal && <button type="button" class="reveal" data-reveal={word.reveal} data-mask={word.term} aria-pressed="false">Show Word</button>}
       </div>
       <div class:list={['body', { dense: word.summary.length > 200 }]}>
-        <p>{word.summary}</p>
-        {others.length > 0 && (
-          <p class="tracing">See also: {others.map((o, i) => <>{i > 0 && ', '}<a href={cardUrl(o)}>{o.term} ({o.chapter}.{o.pdf_page})</a></>)}</p>
+        <p>{keepAffixes(word.summary)}</p>
+        {word.gloss && <p class="supplied" title="Definition supplied from a dictionary, not from the book">[{word.gloss}]</p>}
+        {word.note && <p class="supplied" title="Supplied from outside the book">[{word.note}]</p>}
+        {(others.length > 0 || word.subjects) && (
+          <p class:list={['tracing', { many: others.length + (word.subjects?.length ?? 0) > 6 }]}>
+            <em>See also</em>{' '}
+            {others.map((o, i) => <>{i > 0 && '; '}<a href={cardUrl(o)}>{o.term} ({o.chapter}.{o.pdf_page})</a></>)}
+            {(word.subjects ?? []).map((t, i) => <>{(others.length > 0 || i > 0) && '; '}<a href={url(`?q=${encodeURIComponent(t)}`)}>{t[0].toUpperCase() + t.slice(1)}</a></>)}
+          </p>
         )}
       </div>
       <div class="card-foot">
@@ -37,5 +46,6 @@ const headClass = word.term.length > 44 ? 'xlong' : word.term.length > 22 ? 'lon
       {prev ? <a href={cardUrl(prev)}>Previous: {prev.term}</a> : <span class="muted">First card in the drawer</span>}
       {next ? <a href={cardUrl(next)}>Next: {next.term}</a> : <span class="muted">Last card in the drawer</span>}
     </nav>
+    <p class="card-report"><a class="external" href={reportUrl(word)} data-report>Report a Problem</a> with this card on GitHub.</p>
   </div>
 </Base>
