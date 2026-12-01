@@ -1,0 +1,24 @@
+name: Card Problem
+description: Report a wrong date, summary, page or term on a Made in America card.
+title: "Card: "
+body:
+  - type: input
+    id: card
+    attributes:
+      label: Card
+      description: The card's address.
+      placeholder: https://bryson.merichar.org/made-in-america/skedaddle/
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What's Wrong
+      description: The date, summary, page or term that's off, and how.
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: What the Book Says
+      description: The passage or page that supports the fix, if you have it. Cards record what the book says, so a fix needs the book's text.
