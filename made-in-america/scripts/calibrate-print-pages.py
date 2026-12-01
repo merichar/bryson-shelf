@@ -12,7 +12,7 @@ for term, pp in idx.items():
     hits = [n for n, b in pages.items() if t.search(b)]
     if len(hits) == 1: pairs.append((hits[0], pp[0]))
 pairs.sort()
-# keep pairs consistent with a monotone trend: median ratio filter in windows
+# Keep pairs consistent with a monotone trend: filter by median ratio in windows.
 good = []
 for i, (a, b) in enumerate(pairs):
     win = [q for p, q in pairs[max(0, i-6):i+7]]

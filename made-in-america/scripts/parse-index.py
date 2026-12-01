@@ -1,7 +1,7 @@
 import re, json, sys
 S = sys.argv[1]
 lines = [l.strip() for l in open(f"{S}/index.txt", encoding="utf-8").read().split("\n")[1:]]
-# join wrapped lines: a line ending in a comma, dash or no page number continues
+# Join wrapped lines: continue a line that ends in a comma, a dash or no page number.
 entries, buf = [], ""
 pagepat = re.compile(r",\s*((?:\d+(?:[–-]\d+)?n?(?:,\s*)?)+)$")
 for l in lines:
