@@ -27,7 +27,7 @@ jobs:
       - name: Build each app into its folder
         run: |
           mkdir _site
-          cp index.html _site/
+          cp index.html favicon.ico _site/
           for app in made-in-america; do
             (cd "$app" && npm ci && npm run build)
             cp -r "$app/dist" "_site/$app"
