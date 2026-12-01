@@ -1,7 +1,7 @@
 ---
 import Base from '../layouts/Base.astro';
 import Tab from '../components/Tab.astro';
-import { chapters, filedInChapter, wordsInChapter, drawerUrl } from '../lib/data';
+import { chapters, filedInChapter } from '../lib/data';
 
 export function getStaticPaths() {
   return chapters.map((c) => ({ params: { n: String(c.number) }, props: { chapter: c } }));
@@ -33,7 +33,7 @@ const cards = filedInChapter(chapter.number);
 <script>
   import { navigate } from 'astro:transitions/client';
 
-  // Escape closes an open drawer, back to the cabinet, unless a card is open over it.
+  // On Escape, close the drawer page and go back to the cabinet, unless a card is open over it.
   function onKey(e: KeyboardEvent) {
     if (e.key !== 'Escape' || e.defaultPrevented || !document.querySelector('.drawer-head')) return;
     if (document.querySelector('dialog[open]')) return;

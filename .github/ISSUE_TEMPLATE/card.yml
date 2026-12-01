@@ -21,4 +21,4 @@ body:
     id: source
     attributes:
       label: What the Book Says
-      description: The passage or page that supports the fix, if you have it. Cards record what the book says, so a fix needs the book's text.
+      description: The passage or page that supports the fix, if you have it. Cards record what the book says, so include the book's text for a fix.

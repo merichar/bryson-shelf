@@ -72,15 +72,12 @@ a { color: inherit; }
 .page-head h1 { font-weight: 800; font-size: clamp(1.6rem, 4.5vw, 2.4rem); line-height: 1.1; margin: 0; text-wrap: balance; }
 .page-head p { margin: 0; color: var(--wall-muted); max-width: 39rem; text-wrap: pretty; }
 .about { max-width: 38rem; padding-bottom: 2rem; }
-.about h2 { font-size: 1.15rem; margin: 2rem 0 .5rem; }
 .about p { margin: 0 0 1rem; line-height: 1.6; }
-.about h3 { font-size: 1rem; margin: 1.5rem 0 .4rem; }
 .dedication { font-family: var(--type); font-size: 1.15rem; line-height: 1.5; margin: 1rem 0 0; padding-left: 1rem; border-left: 2px solid var(--rule-red); }
 
 /* Search */
-.search { display: grid; gap: .35rem; margin-top: .5rem; }
+.search { display: grid; grid-template-columns: minmax(0, 27rem) auto auto auto; justify-content: start; gap: .35rem .5rem; margin-top: .5rem; }
 .search label, .filters label { font-size: .72rem; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--wall-muted); }
-.search { grid-template-columns: minmax(0, 27rem) auto auto auto; justify-content: start; column-gap: .5rem; }
 /* Set a short ruled "or" before Pick a Card, so it reads as the alternative to searching. */
 .search .or { display: flex; align-items: center; gap: .75rem; margin-inline: 1rem; font: 600 .72rem var(--sign); letter-spacing: .12em; text-transform: uppercase; color: var(--wall-muted); }
 .search .or::before, .search .or::after { content: ""; flex: none; width: 1.25rem; border-top: 1px solid currentColor; opacity: .55; }
@@ -101,12 +98,11 @@ a { color: inherit; }
 }
 .pick:active { transform: translateY(1px); box-shadow: none; }
 .enter-hint { position: absolute; right: .55rem; top: 50%; transform: translateY(-50%); padding: .05rem .4rem .15rem; border: 1px solid var(--card-muted); border-bottom-width: 2px; border-radius: 4px; background: var(--card); color: var(--card-muted); font: 700 1.15rem/1.1 var(--sign); pointer-events: none; }
-.enter-hint[hidden] { display: none; }
 .search input, .filters input, .filters select { width: 100%; min-width: 0; font: 1.05rem var(--type); color: var(--card-ink); background: var(--card); border: 1px solid var(--oak-deep); border-radius: 2px; padding: .55rem .75rem; box-shadow: inset 0 2px 0 rgba(0, 0, 0, .06); }
 .status { min-height: 1.5em; font-size: .9rem; color: var(--wall-muted); margin: .25rem 0 0; }
 
 /* Cabinet */
-.cabinet { list-style: none; margin: 0; background: linear-gradient(180deg, var(--oak) 0, var(--oak-deep) 14px); padding: 21px 16px 16px; border-radius: 4px 4px 2px 2px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .18), 0 2px 0 var(--oak-deep), 0 26px 36px -20px var(--shadow); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.cabinet { list-style: none; margin: 0; background: linear-gradient(180deg, var(--oak) 0, var(--oak-deep) 14px); padding: 21px 16px 16px; border-radius: 4px 4px 2px 2px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .18), 0 2px 0 var(--oak-deep), 0 26px 36px -20px var(--shadow); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
 .cabinet > li[data-ch] { display: grid; background: rgba(0, 0, 0, .38); border-radius: 3px; padding: 2px; box-shadow: inset 0 3px 6px rgba(0, 0, 0, .45); }
 .cabinet > li { display: grid; }
 .drawer { position: relative; display: grid; grid-template-rows: 1fr auto; justify-items: center; gap: 0; padding: 16px 12px 19px; color: var(--card-ink); text-decoration: none; background: linear-gradient(180deg, var(--oak-light), var(--oak) 40%, var(--oak) 85%, var(--oak-deep)); border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .3), inset 0 2px 0 rgba(255, 255, 255, .2), inset 2px 0 0 rgba(255, 255, 255, .08), inset 0 -3px 0 rgba(0, 0, 0, .18); transition: transform .2s ease, box-shadow .2s ease, opacity .2s ease, filter .2s ease; }
@@ -127,7 +123,6 @@ a { color: inherit; }
 .pull { position: relative; width: 75px; height: 26px; margin-top: 0; border-radius: 0 0 50% 50% / 0 0 100% 100%; background: linear-gradient(180deg, var(--brass-deep) 0%, var(--brass) 30%, color-mix(in srgb, var(--brass) 80%, #fff) 45%, var(--brass) 62%, var(--brass-deep) 100%); box-shadow: inset 0 -1px 0 rgba(0, 0, 0, .3), 0 1px 2px rgba(0, 0, 0, .4), 0 5px 7px -3px var(--shadow); }
 
 /* Trays of card tops */
-.cabinet { align-items: start; }
 .cabinet > li[data-ch]:has(.in-slot) { min-height: var(--slot, 0px); }
 .cabinet > li[data-ch]:has(.in-slot) > .drawer { display: none; }
 .group { position: relative; display: grid; align-content: start; min-width: 0; padding: 14px 16px 16px; border-radius: 0 0 3px 3px; background: linear-gradient(90deg, var(--oak) 0 8px, transparent 8px calc(100% - 8px), var(--oak) calc(100% - 8px)), linear-gradient(180deg, rgba(0, 0, 0, .55), rgba(0, 0, 0, .25) 40px), var(--oak-deep); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .35), inset 9px 0 6px -6px rgba(0, 0, 0, .45), inset -9px 0 6px -6px rgba(0, 0, 0, .45), 0 16px 22px -12px var(--shadow); }
@@ -139,7 +134,7 @@ a { color: inherit; }
 .guide a:hover { text-decoration: underline; }
 .divider { margin: .5rem 0 .3rem; font: 600 .68rem var(--sign); letter-spacing: .12em; text-transform: uppercase; color: var(--brass); }
 .tabs { clip-path: inset(-3rem -3rem 0 -3rem); list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 0 6px; }
-.tab { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .75rem; align-items: baseline; background: var(--card); color: var(--card-ink); font: .92rem var(--type); padding: .45rem .7rem .55rem; border-top: 1px solid rgba(0, 0, 0, .14); box-shadow: 0 -2px 3px -2px var(--shadow); text-decoration: none; transition: transform .15s ease; }
+.tab { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .75rem; align-items: baseline; background: var(--card); color: var(--card-ink); font: .92rem var(--type); padding: .45rem .7rem .55rem; border-top: 1px solid rgba(0, 0, 0, .14); box-shadow: 0 -2px 3px -2px var(--shadow); text-decoration: none; }
 /* On hover, pull the row's card up out of the splayed stack: raise it in front of the rows above, keep it behind the rows below (later rows paint on top) and fill in its body under the tab. Keep the row in place, so the hover target never moves out from under the pointer. */
 .tab { position: relative; transform-origin: 0 100%; transition: transform .2s cubic-bezier(.34, 1.5, .64, 1), box-shadow .2s; }
 .tab::after { content: ""; position: absolute; left: 0; right: 0; top: calc(100% - 1px); height: 0; background: inherit; box-shadow: inherit; transition: height .2s cubic-bezier(.34, 1.5, .64, 1); pointer-events: none; }
@@ -154,7 +149,7 @@ a { color: inherit; }
 .tab .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tab .yr { color: var(--card-muted); font-size: .8rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tab mark { background: transparent; color: inherit; text-decoration: underline 2px var(--rule-red); text-underline-offset: 3px; }
-/* File a drawer page's cards alphabetically in columns that read top to bottom. Flow the grid by column, so a lifted card can't rebalance the columns, as multi-column layout does in Firefox. */
+/* File a drawer page's cards alphabetically in columns that read top to bottom, flowing the grid by column. */
 .drawer-open .tabs { --cols: 1; --rows: var(--r1); grid-auto-flow: column; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-template-rows: repeat(var(--rows), auto); }
 /* Give a card that ends a column a floor at its own bottom edge, so a lifted card never hangs into an empty cell. */
 .drawer-open .tabs li.end-1 { clip-path: inset(-3rem -3rem 0 -3rem); }
@@ -213,11 +208,11 @@ html.drawer-move::view-transition-old(drawer-cards) { animation: cards-out .3s b
 .stamp.era { border-style: dashed; }
 /* Stamp Satire low on the card, centered, clear of the red rule and the footer. */
 .stamp.satire { top: auto; right: auto; left: 50%; bottom: 6.6rem; color: var(--rule-red); transform: translateX(-50%) rotate(-4deg); text-transform: uppercase; max-width: none; white-space: nowrap; }
+.stamp.satire b { font-size: 2rem; letter-spacing: .1em; padding: .1rem .3rem; }
 /* Show Word: a small button under a masked headword that unmasks it on request. */
 .card .reveal { align-self: flex-start; margin-top: .3rem; font: 700 .68rem var(--sign); letter-spacing: .1em; text-transform: uppercase; color: var(--card-muted); background: transparent; border: 1px solid var(--ledger-rule); border-radius: 2px; padding: .2rem .5rem; cursor: pointer; }
 .card .reveal:hover { color: var(--card-ink); border-color: var(--card-muted); }
 .card .reveal:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
-.stamp.satire b { font-size: 2rem; letter-spacing: .1em; padding: .1rem .3rem; }
 .key { display: flex; flex-wrap: wrap; gap: .5rem 2rem; align-items: center; padding-block: 2.75rem 0; color: var(--wall-muted); font-size: .9rem; }
 .key > span { display: flex; align-items: center; gap: .75rem; }
 .key .stamp { position: static; flex: none; mix-blend-mode: normal; background: var(--card); }
@@ -319,7 +314,7 @@ body > main { padding-bottom: 3rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .drawer, .tab { transition: none; }
-  .drawer.peek, .tab:hover, .tabs li:hover > .tab { transform: none; }
+  .drawer.peek, .tabs li:hover > .tab, .tab:focus-visible { transform: none; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
 
@@ -330,10 +325,9 @@ html.card-boot main { visibility: hidden; }
 /* Keep the scrollbar's space when an open card locks scrolling, so the page doesn't shift sideways. */
 html { scrollbar-gutter: stable; }
 html:has(dialog.viewer[open]) { overflow: hidden; }
-.viewer { overflow-x: hidden; position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: max(16px, env(safe-area-inset-top, 0px)) 16px max(16px, env(safe-area-inset-bottom, 0px)); border: 0; background: transparent; color: var(--wall-ink); overflow-y: auto; overscroll-behavior: contain; }
-.viewer[open] { display: grid; grid-template-rows: 1fr auto 1fr; justify-items: center; }
 /* Leave room under the deck for the fixed bottom bar, and scroll the dialog when the card doesn't fit above it. */
-.viewer { padding-bottom: calc(var(--foot, 52px) + 12px); }
+.viewer { overflow-x: hidden; position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: max(16px, env(safe-area-inset-top, 0px)) 16px calc(var(--foot, 52px) + 12px); border: 0; background: transparent; color: var(--wall-ink); overflow-y: auto; overscroll-behavior: contain; }
+.viewer[open] { display: grid; grid-template-rows: 1fr auto 1fr; justify-items: center; }
 .viewer-stage { margin-top: var(--stack-shift, 0px); }
 .viewer-foot { position: fixed; left: 0; right: 0; bottom: 0; z-index: 300; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem 1.5rem; padding: .55rem max(16px, env(safe-area-inset-right, 0px)) calc(.55rem + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); background: rgba(0, 0, 0, .6); color: #f1ece0; font: 600 .8rem var(--sign); }
 .viewer-modes { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1.5rem; }
@@ -367,7 +361,6 @@ html:has(dialog.viewer[open]) { overflow: hidden; }
 /* Keep the note line's height whether or not it holds a note. */
 .viewer-note { box-sizing: border-box; max-width: 100%; height: 1.9rem; margin: 0; padding: 0 .8rem; font-weight: 400; line-height: 1.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: rgba(0, 0, 0, .6); border-radius: 2px; }
 .viewer-note.empty { background: transparent; }
-.viewer-note a { color: inherit; }
 .viewer-flash { display: inline-flex; align-items: center; gap: .45rem; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; }
 .viewer-flash input { width: 1rem; height: 1rem; margin: 0; accent-color: var(--rule-red); }
 .viewer-motion { display: inline-flex; align-items: center; gap: .5rem; letter-spacing: .08em; text-transform: uppercase; }
@@ -396,7 +389,6 @@ html:has(dialog.viewer[open]) { overflow: hidden; }
 .wing { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; gap: .3rem; padding: 1.1rem 1.4rem; background: var(--card); color: var(--card-ink); font-family: var(--type); text-align: left; border: 0; border-radius: 2px; cursor: pointer; }
 .wing.right { align-items: flex-end; text-align: right; }
 .wing[hidden] { display: none; }
-.wing-when[hidden] { display: none; }
 .wing::after { content: ""; position: absolute; left: 50%; bottom: .7rem; width: 30px; height: 30px; margin-left: -15px; border-radius: 50%; }
 .wing:hover { background: var(--card-hover); }
 .wing:focus-visible { outline: 3px solid var(--brass); outline-offset: 3px; }
@@ -411,7 +403,6 @@ html:has(dialog.viewer[open]) { overflow: hidden; }
 
 /* Reduced Motion: place typed links to the neighbors on either side of the hole, and edge zones that page. */
 .deck-nav { position: absolute; left: 0; right: 0; bottom: .7rem; height: 30px; z-index: 5; font: .85rem/30px var(--type); pointer-events: none; }
-.deck-nav[hidden], .deck-nav a[hidden] { display: none; }
 .deck-nav a { position: absolute; top: 0; color: var(--card-muted); pointer-events: auto; }
 .deck-nav a:hover { color: var(--card-ink); }
 .deck-prev { left: 1.4rem; }
@@ -438,7 +429,7 @@ html:has(dialog.viewer[open]) { overflow: hidden; }
 .viewer.reduced .flip > .card { transition: opacity .2s; }
 .viewer.reduced .flip > .back, .viewer.reduced .flip.flipped > .front { opacity: 0; }
 .viewer.reduced .flip.flipped > .back { opacity: 1; }
-/* Shuffle: take drags in every direction on the stage, since they run on a diagonal. */
+/* Shuffle: take drags in every direction on the stage. */
 .viewer.shuffle .viewer-stage { touch-action: none; }
 .viewer-close { z-index: 400; position: fixed; top: max(10px, env(safe-area-inset-top, 0px)); right: max(10px, env(safe-area-inset-right, 0px)); width: 44px; height: 44px; font: 400 2rem/1 var(--sign); color: #fff; background: rgba(0, 0, 0, .35); border: 0; border-radius: 50%; cursor: pointer; }
 .viewer-close:hover { background: rgba(0, 0, 0, .55); }

@@ -67,9 +67,9 @@ const preview = new URL(url('images/preview.jpg'), siteOrigin).href;
     </main>
     <script>
       import '../lib/viewer';
-      // Opening a drawer from the cabinet, or going back: mark the page so only this move plays the drawer animation,
-      // and let the drawer's cards move as one block by holding back their own transition names until it ends.
-      // Mark the move before the old page is captured, so its drawer front gets its name in time.
+      // Play the drawer animation only when a drawer opens from the cabinet or closes back to it: mark the move on
+      // the old page before it is captured, so its drawer front gets its name, then on the new page.
+      // Move the drawer's cards as one block by holding back their own transition names until the animation ends.
       document.addEventListener('astro:before-preparation', (e) => {
         const toDrawer = Boolean(document.getElementById('cabinet')) && /\/chapter-\d+\/$/.test(e.to.pathname);
         const toCabinet = Boolean(document.querySelector('.drawer-open')) && e.to.pathname === new URL(document.querySelector<HTMLAnchorElement>('.site-nav a')!.href).pathname;

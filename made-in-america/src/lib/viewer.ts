@@ -12,7 +12,7 @@ import { fold, revealed, siteOrigin } from './text';
 const REVEAL_MS = 4000;
 const revealTimers = new WeakMap<HTMLButtonElement, number>();
 function setRevealed(b: HTMLButtonElement, show: boolean) {
-  const head = b.closest('article.card')?.querySelector<HTMLElement>(':is(h1, h2)');
+  const head = b.closest('.card')?.querySelector<HTMLElement>(':is(h1, h2)');
   if (!head) return;
   head.textContent = show ? revealed(b.dataset.reveal!) : b.dataset.mask!;
   b.setAttribute('aria-pressed', String(show));
@@ -20,22 +20,16 @@ function setRevealed(b: HTMLButtonElement, show: boolean) {
   clearTimeout(revealTimers.get(b));
   if (show) revealTimers.set(b, window.setTimeout(() => setRevealed(b, false), REVEAL_MS));
 }
-document.addEventListener('click', (e) => {
-  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button.reveal');
-  if (!b) return;
-  e.stopPropagation();
-  setRevealed(b, b.getAttribute('aria-pressed') !== 'true');
-}, true);
 
 type Item = { slug: string; href: string; el: HTMLAnchorElement };
 type ViewState = { base: string; slug: string; direct?: boolean };
-/** A card address loaded directly: the card, its drawer and where it was opened from. */
-export type Boot = { slug: string; ch: number; href: string; from: string; q: string };
+/** A card address loaded directly: the card, its drawer and the cabinet search it was opened from. */
+export type Boot = { slug: string; ch: number; q: string };
 
-/** Links that open in the viewer, and the list each one belongs to. */
+/** Links that open in the viewer. */
 const OPENERS = 'a.tab, .ledger td.w a';
 
-/** Deck spring constants: stiffness, damping and mass. Carousel's damping ratio is 0.92; Shuffle's is 0.95 and slower, for its longer path. */
+/** Deck spring constants: stiffness, damping and mass. Carousel's damping ratio is 0.92; Shuffle's is 0.95, and it settles more slowly. */
 const SPRINGS = { carousel: { k: 170, c: 24, m: 1 }, shuffle: { k: 90, c: 18, m: 1 } };
 const spring = () => (cardMotion === 'shuffle' ? SPRINGS.shuffle : SPRINGS.carousel);
 /** Spring constants for the lift of a dragged card. */
@@ -138,7 +132,7 @@ function fetchCard(href: string): Promise<HTMLElement> {
           h1.replaceWith(h2);
         }
         card.removeAttribute('aria-labelledby');
-        // The card page's prefilled issue link, for the viewer's note line.
+        // Keep the card page's prefilled issue link for the report line in the bottom bar.
         const report = doc.querySelector<HTMLAnchorElement>('a[data-report]');
         if (report) card.dataset.report = report.href;
         return card;
@@ -150,7 +144,7 @@ function fetchCard(href: string): Promise<HTMLElement> {
   return p.then((c) => c.cloneNode(true) as HTMLElement);
 }
 
-/** The links in the same list as a link, in the order they are shown. */
+/** Return the links in the same list as a link, in the order they are shown. */
 function listFor(link: HTMLAnchorElement): HTMLAnchorElement[] {
   const ledger = link.closest('tbody');
   if (ledger) return [...ledger.querySelectorAll<HTMLAnchorElement>('tr:not([hidden]) td.w a')];
@@ -166,7 +160,7 @@ const termOf = (i: number) => {
   return (el.title || el.querySelector('.t')?.textContent || el.textContent || '').replace(/\u2060/g, '');
 };
 
-/** Cards whose term appears more than once in the deck (O.K. has three): Flash Cards keeps their dates as the only way to tell them apart. */
+/** Cards whose term appears more than once in the deck (O.K. has three). Flash Cards keeps their dates on the front. */
 let twins = new Set<number>();
 function findTwins() {
   const seen = new Map<string, number[]>();
@@ -216,7 +210,7 @@ function build(): HTMLDialogElement {
     try { localStorage.setItem(RANDOM_KEY, mix.checked ? '1' : '0'); } catch { /* storage unavailable */ }
     const current = items[at];
     if (!current) return;
-    // Rebuild the deck around the card in hand, since every other card's place has changed.
+    // Rebuild the deck around the card in hand.
     const k = order(mix.checked, current);
     for (const [i, el] of deck) if (i !== at) { el.remove(); deck.delete(i); }
     const held = deck.get(at);
@@ -225,7 +219,7 @@ function build(): HTMLDialogElement {
     at = k; pos = k; target = k; vel = 0;
     render();
     setActive();
-    // Hand focus back after refilling the card in hand, so the arrow keys keep paging.
+    // Focus the card again when refilling it took focus out of the dialog.
     if (!dialog!.contains(document.activeElement)) focusCard();
     dialog!.toggleAttribute('data-settled', true);
   });
@@ -250,7 +244,7 @@ function build(): HTMLDialogElement {
   d.addEventListener('keydown', (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     const inSelect = Boolean((e.target as HTMLElement).closest('select'));
-    // Page with Up and Down too: Down is next and Up is previous, like a list, in every card motion.
+    // Page with Up and Down too in every card motion: Down is next and Up is previous, as in a list.
     const vertical: Record<string, number> = { ArrowUp: -1, PageUp: -1, ArrowDown: 1, PageDown: 1 };
     if (!inSelect && e.key in vertical) {
       e.preventDefault();
@@ -270,7 +264,6 @@ function build(): HTMLDialogElement {
   d.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     const wing = t.closest<HTMLElement>('.deck-card:not(.active) .wing');
-    if (t.closest('.deck-note')) { step(1); return; }
     if (wing) { if (cardMotion === 'shuffle') step(Number(wing.closest<HTMLElement>('.deck-card')!.dataset.i) < at ? -1 : 1); else moveTo(Number(wing.closest<HTMLElement>('.deck-card')!.dataset.i)); return; }
     // Reduced Motion: page to the neighbors from the outer eighths of the card.
     const zone = edgeZone(e);
@@ -286,6 +279,8 @@ function build(): HTMLDialogElement {
   });
   swipe(d.querySelector<HTMLElement>('.viewer-stage')!);
   new ResizeObserver(() => footRoom(d)).observe(d.querySelector('.viewer-foot')!);
+  // Pose the deck again when the stage changes size, as when a phone turns.
+  new ResizeObserver(() => { if (d.open && d === dialog) render(); }).observe(d.querySelector('.viewer-stage')!);
   return d;
 }
 
@@ -301,7 +296,7 @@ function onCardLink(e: MouseEvent) {
   close();
 }
 
-/** Reserve room under the deck for the fixed bottom bar, so it never covers the card. */
+/** Reserve room under the deck for the fixed bottom bar. */
 function footRoom(d = dialog) {
   const foot = d?.querySelector<HTMLElement>('.viewer-foot');
   if (foot) d!.style.setProperty('--foot', `${foot.offsetHeight}px`);
@@ -314,6 +309,7 @@ function setMotion(m: Motion, d = dialog!) {
   d.classList.toggle('reduced', m === 'reduced');
 }
 
+/** Return the element that holds the deck's cards. */
 function slot() { return dialog!.querySelector<HTMLElement>('.viewer-slot')!; }
 function flashMode() { return Boolean(dialog?.querySelector<HTMLInputElement>('.viewer-flash:not(.viewer-random) input')?.checked); }
 function active(): HTMLElement | null { return deck.get(at) ?? null; }
@@ -386,49 +382,13 @@ function cardEl(i: number, card?: HTMLElement): HTMLElement {
   return el;
 }
 
-/** Mark the card at `at` as the one in hand (interactive, labeled and focused) and the others as wings. */
+/**
+ * Mark the card at `at` as the one in hand and the others as wings, then label the dialog with its term,
+ * show its notes and title the page after it.
+ */
 function setActive() {
   flipped = false;
   for (const [i, el] of deck) dress(el, i);
-  setActiveRest();
-}
-
-/** Set one card's side, interactivity and wing for the card in hand, on every hand-off and when the deck makes a card. */
-function dress(el: HTMLElement, i: number) {
-  {
-    const on = i === at;
-    el.classList.toggle('active', on);
-    if (!on) { el.dataset.zone = ''; el.querySelector<HTMLElement>('.deck-nav')!.hidden = true; }
-    el.dataset.side = on ? '' : i < at ? 'prev' : 'next';
-    const face = el.querySelector<HTMLElement>('.deck-face')!;
-    face.inert = !on;
-    face.querySelector('.flip')?.classList.remove('flipped');
-    const back = face.querySelector<HTMLElement>('.flip .back');
-    if (back) back.inert = true;
-    const front = face.querySelector<HTMLElement>('.flip .front');
-    if (front) front.inert = false;
-    for (const h of face.querySelectorAll('#viewer-term')) h.removeAttribute('id');
-    const wing = el.querySelector<HTMLButtonElement>('.wing')!;
-    // Flash Cards: show a wing's date only when the term repeats in the deck.
-    wing.querySelector<HTMLElement>('.wing-when')!.hidden = flashMode() && !twins.has(i);
-    if (cardMotion === 'shuffle') {
-      // Page forward from the peeking corners and back from the peek above; put the next and previous cards' peeks in the tab order.
-      const own = i === at + 1 || i === at - 1;
-      wing.hidden = on;
-      wing.tabIndex = own ? 0 : -1;
-      wing.toggleAttribute('aria-hidden', !own);
-      if (i < at) wing.setAttribute('aria-label', `Previous card: ${termOf(i)}`);
-      else if (items[at + 1]) wing.setAttribute('aria-label', `Next card: ${termOf(at + 1)}`);
-    } else {
-      wing.hidden = on || Math.abs(i - at) !== 1 || cardMotion === 'reduced';
-      wing.tabIndex = 0;
-      wing.removeAttribute('aria-hidden');
-      wing.setAttribute('aria-label', `${i < at ? 'Previous' : 'Next'} card: ${termOf(i)}`);
-    }
-  }
-}
-
-function setActiveRest() {
   const el = active();
   const h = el?.querySelector<HTMLElement>(flashMode() ? '.flip .front h2' : '.deck-face h2');
   if (h) h.id = 'viewer-term';
@@ -450,7 +410,41 @@ function setActiveRest() {
   }
 }
 
-/** In Reduced Motion, which outer eighth of the card in hand an event is over: -1 for the left, 1 for the right, 0 for neither. */
+/** Set one card's side, interactivity and wing relative to the card in hand. */
+function dress(el: HTMLElement, i: number) {
+  const on = i === at;
+  el.classList.toggle('active', on);
+  if (!on) { el.dataset.zone = ''; el.querySelector<HTMLElement>('.deck-nav')!.hidden = true; }
+  el.dataset.side = on ? '' : i < at ? 'prev' : 'next';
+  const face = el.querySelector<HTMLElement>('.deck-face')!;
+  face.inert = !on;
+  face.querySelector('.flip')?.classList.remove('flipped');
+  const back = face.querySelector<HTMLElement>('.flip .back');
+  if (back) back.inert = true;
+  const front = face.querySelector<HTMLElement>('.flip .front');
+  if (front) front.inert = false;
+  for (const h of face.querySelectorAll('#viewer-term')) h.removeAttribute('id');
+  const wing = el.querySelector<HTMLButtonElement>('.wing')!;
+  // Flash Cards: show a wing's date only when the term repeats in the deck.
+  wing.querySelector<HTMLElement>('.wing-when')!.hidden = flashMode() && !twins.has(i);
+  if (cardMotion === 'shuffle') {
+    // Page forward from the peeking corners and back from the peek above; put the next and previous cards' peeks in the tab order.
+    const own = i === at + 1 || i === at - 1;
+    wing.hidden = on;
+    wing.tabIndex = own ? 0 : -1;
+    wing.toggleAttribute('aria-hidden', !own);
+    // Label every wing with the card it pages to: one step back or forward.
+    if (i < at) wing.setAttribute('aria-label', `Previous card: ${termOf(at - 1)}`);
+    else if (items[at + 1]) wing.setAttribute('aria-label', `Next card: ${termOf(at + 1)}`);
+  } else {
+    wing.hidden = on || Math.abs(i - at) !== 1 || cardMotion === 'reduced';
+    wing.tabIndex = 0;
+    wing.removeAttribute('aria-hidden');
+    wing.setAttribute('aria-label', `${i < at ? 'Previous' : 'Next'} card: ${termOf(i)}`);
+  }
+}
+
+/** Return which outer eighth of the card in hand an event is over in Reduced Motion: -1 for the left, 1 for the right, 0 for neither. */
 function edgeZone(e: MouseEvent | PointerEvent): number {
   if (cardMotion !== 'reduced') return 0;
   const el = active();
@@ -463,20 +457,13 @@ function edgeZone(e: MouseEvent | PointerEvent): number {
   return 0;
 }
 
-/**
- * Show a note in the bar's note line, a reserved single line under the controls, so changing it
- * never moves anything. Pass text, a node or nothing to clear it.
- */
-export function setNote(content: string | Node | null) {
-  const line = dialog?.querySelector<HTMLElement>('.viewer-note');
-  if (!line) return;
-  line.replaceChildren(...(content === null ? [] : [content]));
-  line.classList.toggle('empty', content === null || content === '');
-}
-
-/** Show the flip hint in the note line in Flash Cards, and the card's report link in the bottom bar. */
+/** Show the flip hint in Flash Cards in the note line, a single line kept under the controls, and the card's report link in the bottom bar. */
 function noteFor(el: HTMLElement | null) {
-  setNote(flashMode() ? 'Tap or click the card to flip it.' : null);
+  const line = dialog?.querySelector<HTMLElement>('.viewer-note');
+  if (line) {
+    line.textContent = flashMode() ? 'Tap or click the card to flip it.' : '';
+    line.classList.toggle('empty', !line.textContent);
+  }
   const report = dialog?.querySelector<HTMLElement>('.viewer-report');
   if (!report) return;
   const href = el?.querySelector<HTMLElement>('article.card[data-report]')?.dataset.report;
@@ -493,9 +480,10 @@ function noteFor(el: HTMLElement | null) {
   report.replaceChildren(span);
 }
 
-/** Return the card in hand as text: term, date label, summary, page and public address. */
+/** Return the card in hand as text: term, date label, summary, page and public address. Return null until the card arrives. */
 function cardText() {
-  const card = active()?.querySelector<HTMLElement>('.deck-face article.card:not(.front)');
+  const el = active();
+  const card = el?.dataset.ready ? el.querySelector<HTMLElement>('.deck-face article.card:not(.front)') : null;
   if (!card || !items[at]) return null;
   const clean = (t: string | null | undefined) => (t ?? '').replace(/\u2060/g, '').replace(/\s+/g, ' ').trim();
   return {
@@ -507,8 +495,8 @@ function cardText() {
   };
 }
 
-/** Copy text to the clipboard, then announce it and show a check on the button for a moment. */
 const copiedTimers = new WeakMap<HTMLElement, number>();
+/** Copy text to the clipboard, then announce it and show a check on the button for a moment. */
 async function toClipboard(text: string, button: HTMLElement, done: string) {
   const live = dialog!.querySelector<HTMLElement>('[data-live]')!;
   try {
@@ -547,6 +535,7 @@ function face(): HTMLElement | null {
   return el.querySelector<HTMLElement>(flipped ? '.flip .back' : '.flip .front') ?? el.querySelector<HTMLElement>('.deck-face > .card');
 }
 
+/** Focus the visible face of the card in hand. */
 function focusCard() {
   const f = face();
   if (!f) return;
@@ -569,11 +558,11 @@ function flip() {
 }
 
 // Geometry of the deck, measured from the stage.
-/** The previous card's head, from the card's top edge to the bottom of its one-line term, plus a little air. */
 let peekCache = { w: 0, h: 0 };
+/** Return the height of the previous card's peek: its head, from the card's top edge to the bottom of its one-line term, plus a little air. Measure the tucked card when there is one, and remember it per card width. */
 function peekHeight(w: number) {
   const prev = dialog?.querySelector<HTMLElement>('.deck-card.tucked .deck-face .card:not(.front) .card-head h2');
-  // The turn lowers the term's right end, so the peek grows by about a fifth of the card's width times its sine.
+  // Add for the turn, which lowers the term's right end: about a fifth of the card's width times its sine.
   const tilt = 0.2 * w * Math.sin((prevTurn(w) * Math.PI) / 180);
   if (prev && prev.offsetHeight) peekCache = { w, h: Math.round(prev.offsetTop + prev.offsetHeight + 8 + tilt) };
   if (peekCache.w === w && peekCache.h) return peekCache.h;
@@ -588,12 +577,13 @@ function arcHeight(p: number, g: ReturnType<typeof geometry>) {
   return g.above * smooth(0, 1, p) + (g.clear - g.above / 2) * Math.sin(Math.PI * p);
 }
 
-/** The progress where the arc peaks, and the progress in [lo, hi] where it stands at height h (the arc is monotonic there). */
+/** Shuffle: return the progress where the arc peaks. */
 function arcPeak(g: ReturnType<typeof geometry>) {
   let best = 0.5;
   for (let p = 0.3; p <= 0.8; p += 0.002) if (arcHeight(p, g) > arcHeight(best, g)) best = p;
   return best;
 }
+/** Shuffle: return the progress in [lo, hi] where the arc stands at height h, by bisection. The arc is monotonic on either side of its peak. */
 function arcAt(h: number, lo: number, hi: number, g: ReturnType<typeof geometry>) {
   const rising = arcHeight(hi, g) > arcHeight(lo, g);
   for (let n = 0; n < 40; n++) {
@@ -617,7 +607,7 @@ function geometry() {
   // Shuffle: the offset between stack slots, and how far the top card rises to clear the stack.
   // Slot 2, the card after the next, rises up and right.
   const step = w < 500 ? 9 : 12;
-  // The lift clears the deepest slot's offset and turn (1.4 degrees a slot) and the lifted card's own 1-degree turn.
+  // Lift the top card clear of the deepest slot's offset and 2-degree turn, plus its own 1-degree turn.
   const rad = Math.PI / 180;
   const clear = h + step + 0.5 * w * (Math.sin(2 * rad) + Math.sin(rad)) + 16;
   // How far the previous card peeks out straight above the stack: its call number and one line of its term.
@@ -633,7 +623,7 @@ function render() {
   if (!dialog) return;
   const g = geometry();
   slot().style.setProperty('--peek', `${Math.round(g.peek)}px`);
-  // Shuffle: lower the stack by half the peek above it, so the whole stack stays centered.
+  // Shuffle: lower the stack by half the peek above it to center the whole stack.
   dialog.style.setProperty('--stack-shift', cardMotion === 'shuffle' && at > 0 ? `${Math.round(g.above / 2)}px` : '0px');
   if (Math.abs(pos - lastPos) > 1e-5) trend = Math.sign(pos - lastPos);
   lastPos = pos;
@@ -691,8 +681,7 @@ const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / 
 
 /**
  * Shuffle: the next card's pose, given as its turn and where its hole lands relative to the top card's.
- * It drops just far enough for its term to show below the top card. The turn is small because with the
- * holes lined up across, the card's upper-left corner sticks out by (height - 26 px) x sin(turn).
+ * With the holes lined up across, the card's upper-left corner sticks out by (height - 26 px) x sin(turn).
  */
 const NEXT = { narrow: { turn: -1.5, dx: 4, dy: 20 }, wide: { turn: -2.5, dx: 4, dy: 16 } };
 function nextPeek(g: ReturnType<typeof geometry>) {
@@ -725,47 +714,47 @@ const slotPose = (n: number, g: ReturnType<typeof geometry>) => {
 };
 
 /**
- * Shuffle: a hand shuffle. The next cards wait under the card in hand, their top-right corners peeking
- * out; the previous card waits behind them all, peeking straight out above. Paging forward lifts the
- * top card straight up until it clears the stack (the first half of the move), drops it behind the
- * stack and tucks it into the previous card's place (the second half) while the stack steps up and
- * the card that was there slides down out of view. Paging back is the same path in reverse.
+ * Shuffle: a hand shuffle. The next card waits under the card in hand with its bottom-left corner
+ * peeking out, and the card after it with its top-right corner; the previous card waits behind them
+ * all, peeking straight out above. Paging forward lifts the top card along an arc until it clears the
+ * stack, drops it behind the stack and tucks it into the previous card's place while the stack steps
+ * up and the card that was there slides down out of view. Paging back runs the same path in reverse.
  */
 function poseShuffle(el: HTMLElement, r: number, g: ReturnType<typeof geometry>, shade: HTMLElement, lifted: HTMLElement, wing: HTMLElement) {
   let x: number, y: number, turn: number, z: number, raise = 0;
   if (r >= 0) {
-    // Waiting in the stack. Cards step up one slot around the halfway point of a move.
+    // Pose a card waiting in the stack in its slot.
     ({ x, y, turn } = slotPose(stackSlot(r), g));
-    // One stacking order for the whole stack, so no two cards tie and nothing jumps at a slot boundary.
+    // Stack the cards by distance from the top, with no ties at slot boundaries.
     z = Math.round(100 - 20 * r);
     if (r < 0.5) raise = lift * (1 - 2 * r);
     shade.style.opacity = Math.min(0.3, 0.12 * Math.min(r, DEEPEST)).toFixed(3);
   } else if (r > -1) {
-    // On its way from the top to the bottom of the stack, or back.
+    // Pose a card on its way from the top to the back of the stack, or back again.
     const p = -r;
-    // One smooth arc: a sine lift that peaks clear of the stack at the halfway point with no vertical
-    // speed, plus an ease from the top's place into the previous card's.
+    // Follow one smooth arc: a sine lift that peaks clear of the stack, plus an ease from the top's
+    // place up into the previous card's peek.
     const arc = Math.sin(Math.PI * p);
     x = 0.04 * g.w * arc;
     y = -arcHeight(p, g);
-    // A degree of turn at the top of the arc, as the clearance allows; the peek's turn comes on the way down.
+    // Turn up to one degree with the arc, and ease in the peek's turn over the second half.
     turn = prevTurn(g.w) * smooth(0.5, 1, p) + arc;
-    // Above the stack on the way up, behind it on the way down: the order changes at the top of the arc, clear of the stack.
+    // Stack the card above the others on the way up and behind them on the way down, switching at the top of the arc.
     z = p < arcPeak(g) ? 200 : 35;
     raise = Math.max(lift * (p < 0.5 ? 1 : 0), Math.sin(Math.PI * p));
-    // Unshaded on top and unshaded in the peek behind, so no shade along the way either.
+    // Leave the card unshaded along the way, as on top and in the peek.
     shade.style.opacity = '0';
   } else {
-    // The previous card peeks out above the stack; the one before it slides down out of view.
+    // Pose the previous card peeking out above the stack, and slide the one before it down out of view.
     x = 0;
     y = -g.above * smooth(0, 1, 2 + r);
-    // The turn eases out as the card slides down, so it ends squarely behind the top card before it hides.
+    // Ease the turn out as the card slides down, ending squarely behind the top card.
     turn = prevTurn(g.w) * smooth(0, 1, 2 + r);
     z = Math.round(30 + 10 * (r + 1));
     shade.style.opacity = '0';
   }
   if (r < 0) {
-    // Cards above or behind the top card turn about their bottom-left corner, which stays tucked behind the stack.
+    // Turn cards above or behind the top card about their bottom-left corner.
     const a = (turn * Math.PI) / 180, vx = -g.w / 2, vy = 0.4 * g.h;
     x += vx - (vx * Math.cos(a) - vy * Math.sin(a));
     y += vy - (vx * Math.sin(a) + vy * Math.cos(a));
@@ -833,7 +822,6 @@ function moveTo(k: number) {
     pos = k;
     vel = 0;
     hand(k);
-    render();
     const el = active();
     el?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' });
     dialog?.toggleAttribute('data-settled', true);
@@ -850,6 +838,7 @@ function bounce(dir: number) {
   run();
 }
 
+/** Page one card forward (1) or back (-1) from the target, bouncing at either end. */
 function step(dir: number) {
   const k = target + dir;
   if (k < 0 || k >= items.length) bounce(dir);
@@ -857,8 +846,9 @@ function step(dir: number) {
 }
 
 /**
- * Move the card in hand with the finger: horizontal drags in Carousel; in Shuffle, drags along the
- * up-right diagonal or plain left and right swipes. Leave vertical drags to scroll as usual.
+ * Move the deck with the finger: horizontal drags in Carousel, leaving other drags to scroll; in
+ * Shuffle, drags in any direction, where up or left lifts the top card along its arc and down or
+ * right brings the previous card back.
  */
 function swipe(stage: HTMLElement) {
   let id = -1, x0 = 0, y0 = 0, start = 0, base = 0, moved = false, axis: 'x' | 'y' = 'x';
@@ -888,7 +878,6 @@ function swipe(stage: HTMLElement) {
     if (!dragging) {
       if (Math.hypot(mx, my) < 10) return;
       const flat = Math.abs(my) < 0.5 * Math.abs(mx);
-      const steep = Math.abs(mx) < 0.4 * Math.abs(my);
       if (!shuffle && !flat) { id = -1; return; }
       stage.setPointerCapture(id);
       // Take hold of the deck where it is, moving or not.
@@ -933,7 +922,7 @@ function swipe(stage: HTMLElement) {
     const slope = shuffle ? Math.max(0.25 * g.clear, Math.abs(shuffleAmount(pos - base + 0.01, g) - shuffleAmount(pos - base - 0.01, g)) / 0.02) : g.reach;
     vel = (speed * 1000) / slope;
     if ((flick || far) && !atEnd(dir)) moveTo(base + dir);
-    else { target = base; run(); }
+    else moveTo(base);
   };
   stage.addEventListener('pointerup', end);
   stage.addEventListener('pointercancel', end);
@@ -950,6 +939,7 @@ function swipe(stage: HTMLElement) {
   });
 }
 
+/** Fetch the cards around the card in hand ahead of time. */
 function prefetch() {
   for (const k of [at - 2, at - 1, at + 1, at + 2, at + 3]) if (items[k]) fetchCard(items[k].href).catch(() => {});
 }
@@ -965,19 +955,25 @@ function suffixFor(link: HTMLAnchorElement, query?: string) {
  * Open the viewer on a link. `push` adds a history entry for the card's address; `replay` reopens
  * one from history; `direct` opens a card whose address was loaded directly, with no added entry.
  */
+let opens = 0;
 async function open(link: HTMLAnchorElement, mode: 'push' | 'replay' | 'direct', query?: string) {
   const push = mode === 'push';
-  const list = listFor(link);
-  listed = list.map((el) => ({ el, href: el.href, slug: slugOf(el.href) }));
-  // Random Order: deal a new order each time the viewer opens, starting from the card picked.
-  const k = order(randomOn(), listed[list.indexOf(link)]);
+  const ticket = ++opens;
+  const found = listFor(link);
+  const list = found.includes(link) ? found : [link];
+  const deckList = list.map((el) => ({ el, href: el.href, slug: slugOf(el.href) }));
   let card: HTMLElement;
   try {
     card = await fetchCard(link.href);
   } catch {
-    location.href = link.href;
+    if (ticket === opens) location.href = link.href;
     return;
   }
+  // Open only the card asked for last, when two opens overlap.
+  if (ticket !== opens) return;
+  listed = deckList;
+  // Random Order: deal a new order each time the viewer opens, starting from the card picked.
+  const k = order(randomOn(), listed[list.indexOf(link)]);
   if (!dialog || !dialog.isConnected) dialog = build();
   baseTitle = document.title;
   if (mode !== 'replay') {
@@ -1000,10 +996,9 @@ async function open(link: HTMLAnchorElement, mode: 'push' | 'replay' | 'direct',
     footRoom();
     render();
     setActive();
-    dialog!.querySelector<HTMLElement>('.viewer-close')!.blur();
     focusCard();
   };
-  // Mark the viewer at rest once the opening motion ends, when it takes clicks.
+  // Mark the viewer at rest once the opening motion ends.
   const ready = () => dialog?.toggleAttribute('data-settled', true);
   if (mode !== 'direct' && motion() && document.startViewTransition && named && named !== 'none') {
     const vt = document.startViewTransition(() => {
@@ -1017,7 +1012,7 @@ async function open(link: HTMLAnchorElement, mode: 'push' | 'replay' | 'direct',
     vt.finished.catch(() => {}).finally(() => {
       active()?.style.removeProperty('view-transition-name');
       link.style.viewTransitionName = named;
-      dialog!.classList.remove('opening');
+      dialog?.classList.remove('opening');
       for (const el of deck.values()) if (el !== active()) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
       ready();
     });
@@ -1033,14 +1028,14 @@ async function open(link: HTMLAnchorElement, mode: 'push' | 'replay' | 'direct',
 function close() {
   const s = history.state?.miaCard as ViewState | undefined;
   if (s?.direct) {
-    // Show the page behind a directly loaded card at its own address, since it has no entry to go back to.
+    // Replace a directly loaded card's address with the page behind it.
     history.replaceState({ ...history.state, miaCard: undefined }, '', s.base);
     shut();
   } else if (s) history.back();
   else shut();
 }
 
-/** Hide the viewer and return focus to the current card's link. */
+/** Hide the viewer and return focus to the current card's link, or follow a link from the card. */
 function shut(animate = true) {
   if (!dialog?.open) return;
   if (frame) { cancelAnimationFrame(frame); frame = 0; }
@@ -1057,7 +1052,7 @@ function shut(animate = true) {
     deck.clear();
     if (link?.isConnected) link.focus({ preventScroll: false });
   };
-  if (animate && motion() && document.startViewTransition && card && link && named && named !== 'none') {
+  if (animate && !pending && motion() && document.startViewTransition && card && link && named && named !== 'none') {
     for (const [i, el] of deck) if (i !== at) el.style.viewTransitionName = 'none';
     link.style.viewTransitionName = 'none';
     card.style.viewTransitionName = named;
@@ -1104,7 +1099,7 @@ function bootCard() {
   const params = new URLSearchParams(location.search);
   const from = params.get('from') === 'shelf-list' ? 'shelf-list' : '';
   const q = from ? '' : (params.get('q') ?? '').trim();
-  const boot: Boot = { slug: stage.dataset.slug!, ch: Number(stage.dataset.ch), href: location.pathname, from, q };
+  const boot: Boot = { slug: stage.dataset.slug!, ch: Number(stage.dataset.ch), q };
   try {
     sessionStorage.setItem(BOOT_KEY, JSON.stringify(boot));
     if (!from) sessionStorage.setItem('mia-q', q);
@@ -1119,6 +1114,13 @@ if (typeof window !== 'undefined' && !(window as unknown as { miaViewer?: boolea
   (window as unknown as { miaViewer?: boolean }).miaViewer = true;
 
   document.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button.reveal');
+    if (!b) return;
+    e.stopPropagation();
+    setRevealed(b, b.getAttribute('aria-pressed') !== 'true');
+  }, true);
+
+  document.addEventListener('click', (e) => {
     const a = (e.target as HTMLElement).closest<HTMLAnchorElement>(OPENERS);
     if (!a || a.closest('dialog') || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
@@ -1128,7 +1130,7 @@ if (typeof window !== 'undefined' && !(window as unknown as { miaViewer?: boolea
 
   document.addEventListener('astro:page-load', () => {
     bootCard();
-    // Open a direct load from the shelf list right away, since its rows are in the page.
+    // Open a direct load on the shelf list as soon as the page loads.
     if (document.getElementById('ledger')) {
       const boot = takeBoot();
       const link = boot && [...document.querySelectorAll<HTMLAnchorElement>('.ledger td.w a')].find((a) => slugOf(a.href) === boot.slug);
@@ -1136,7 +1138,7 @@ if (typeof window !== 'undefined' && !(window as unknown as { miaViewer?: boolea
     }
   });
 
-  // Base.astro registers this ahead of the router's own handler, so viewer entries never trigger a page swap.
+  // Handle Back and Forward between viewer entries before the router can swap the page; Base.astro calls this from a popstate listener added ahead of the router's.
   (window as unknown as { miaPopState: (e: PopStateEvent) => void }).miaPopState = (e) => {
     const s = (e.state?.miaCard ?? null) as ViewState | null;
     if (dialog?.open) {
@@ -1157,8 +1159,11 @@ if (typeof window !== 'undefined' && !(window as unknown as { miaViewer?: boolea
     }
   };
 
+  // Drop the viewer's state, and any open still waiting on its card, when the page changes.
   document.addEventListener('astro:before-swap', () => {
     if (frame) { cancelAnimationFrame(frame); frame = 0; }
+    opens++;
+    dragging = false;
     dialog = null;
     items = [];
     at = -1;

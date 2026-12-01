@@ -1,8 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
 import { chapters, shortTitle, wordsInChapter, words, drawerUrl, url } from '../lib/data';
-import { OPEN_LIMIT, SEARCH_MIN, INSIDE_MIN } from '../lib/text';
-
 ---
 <Base title="Made in America" current="cabinet" home>
   <div class="mast">
@@ -12,9 +10,9 @@ import { OPEN_LIMIT, SEARCH_MIN, INSIDE_MIN } from '../lib/text';
       <label for="q">Search the Catalog</label>
       <div class="q-wrap">
         <input id="q" type="search" placeholder="Type a word" autocomplete="off" spellcheck="false" />
-        <kbd class="enter-hint" id="enter-hint" title="Press Enter to open the first card" hidden>&#x23CE;</kbd>
+        <kbd class="enter-hint" id="enter-hint" aria-hidden="true" hidden>&#x23CE;</kbd>
       </div>
-      <label class="bowdlerize" title="For delicate sensibilities. Hide slurs, sexual terms and profanity.&#10;(It's in the catalog.)"><input type="checkbox" id="bowdlerize" /> Bowdlerize</label>
+      <label class="bowdlerize" title="For delicate sensibilities. Hide slurs, sexual terms and profanity.&#10;(Look up Bowdlerize in the catalog.)"><input type="checkbox" id="bowdlerize" /> Bowdlerize</label>
       <span class="or" aria-hidden="true">or</span>
       <button type="button" class="pick" id="pick" aria-label="Pick a Card, Any Card">Pick a Card<span class="pick-more">, Any Card</span></button>
     </div>
@@ -27,13 +25,11 @@ import { OPEN_LIMIT, SEARCH_MIN, INSIDE_MIN } from '../lib/text';
     aria-label="Chapters"
     lang="en"
     data-base={url()}
-    data-search-min={SEARCH_MIN}
-    data-inside-min={INSIDE_MIN}
-    data-open-limit={OPEN_LIMIT}
   >
     {chapters.map((c) => {
-      const n = wordsInChapter(c.number).length;
-      const clean = wordsInChapter(c.number).filter((w) => !w.bowdlerize).length;
+      const cards = wordsInChapter(c.number);
+      const n = cards.length;
+      const clean = cards.filter((w) => !w.bowdlerize).length;
       return (
         <li data-ch={c.number}>
           <a class="drawer" href={drawerUrl(c.number)} title={c.title} style={`--vt: drawer-${c.number}`}>
@@ -55,7 +51,7 @@ import { OPEN_LIMIT, SEARCH_MIN, INSIDE_MIN } from '../lib/text';
 <script>
   import { navigate } from 'astro:transitions/client';
   import { openCard, openBoot, takeBoot } from '../lib/viewer';
-  import { bowdlerizeOn, byFiling, fold, matchTier, revealed, searchKey, setBowdlerize } from '../lib/text';
+  import { OPEN_LIMIT, SEARCH_MIN, bowdlerizeOn, byFiling, fold, matchTier, revealed, searchKey, setBowdlerize } from '../lib/text';
 
   type Entry = { term: string; slug: string; ch: number; page: number; when: string; f: string; hide: boolean; tier?: number };
 
@@ -70,20 +66,36 @@ import { OPEN_LIMIT, SEARCH_MIN, INSIDE_MIN } from '../lib/text';
   /** Phones open drawers in a full-width row under the drawer's row; wider screens open them in the drawer's own slot. */
   const narrow = matchMedia('(max-width: 760px)');
 
+  const spell = (n: number) => (n < 10 ? ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'][n] : n.toLocaleString('en-US'));
+  const capital = (s: string) => s[0].toUpperCase() + s.slice(1);
   const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
+  /** Load the headword index once, and try again on the next call after a failure. */
   function load(base: string): Promise<Entry[]> {
     if (index) return Promise.resolve(index);
     loading ??= fetch(`${base}headwords.json`)
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error(`${r.status} headwords.json`);
+        return r.json();
+      })
       .then((rows: [string, string, number, number, string, string[], number, string][]) => {
-        // A masked headword is also found by its real spelling, decoded here so it never appears in the page.
+        // Find a masked headword by its real spelling too, decoded here and kept out of the page.
         index = rows.map(([term, slug, ch, page, when, subjects, hide, reveal]) => ({ term, slug, ch, page, when, f: searchKey(term, reveal ? [...subjects, revealed(reveal)] : subjects), hide: hide === 1 }));
         return index;
+      })
+      .catch((err) => {
+        loading = null;
+        throw err;
       });
     return loading;
   }
 
+  /** Count the cabinet's cards, leaving out the ones Bowdlerize hides when it's on. */
+  function cardTotal(cab: HTMLElement): number {
+    return [...cab.querySelectorAll<HTMLElement>('.count')].reduce((n, c) => n + Number(bowdlerized ? c.dataset.clean : c.dataset.total), 0);
+  }
+
+  /** Mark the query in a term, preferring a match at the start of a word. */
   function highlight(term: string, raw: string): string {
     const low = term.toLowerCase();
     let i = -1;
@@ -95,6 +107,7 @@ import { OPEN_LIMIT, SEARCH_MIN, INSIDE_MIN } from '../lib/text';
     return esc(term.slice(0, i)) + '<mark>' + esc(term.slice(i, i + raw.length)) + '</mark>' + esc(term.slice(i + raw.length));
   }
 
+  /** Return a list of card tabs for search results. */
   function tabs(list: Entry[], base: string, raw: string): string {
     if (!list.length) return '';
     return `<ul class="tabs">${list.map((e) => `<li><a class="tab" href="${base}${e.slug}/" title="${esc(e.term)}" style="view-transition-name: card-${e.slug}"><span class="t">${highlight(e.term, raw)}</span><span class="yr">${esc(e.when || 'undated')}</span></a></li>`).join('')}</ul>`;
@@ -106,10 +119,11 @@ import { OPEN_LIMIT, SEARCH_MIN, INSIDE_MIN } from '../lib/text';
     if (li) cab.style.setProperty('--slot', `${li.offsetHeight}px`);
   }
 
+  /** Show the drawers that match a search, or the drawer opened for a directly loaded card, and update the status line. */
   function render(cab: HTMLElement, q: string, raw: string) {
     const base = cab.dataset.base!;
-    const min = Number(cab.dataset.searchMin);
-    const limit = Number(cab.dataset.openLimit);
+    const min = SEARCH_MIN;
+    const limit = OPEN_LIMIT;
     const status = document.getElementById('status')!;
     cab.querySelectorAll('li.tray, .group.in-slot').forEach((t) => t.remove());
     matches = [];
@@ -169,25 +183,31 @@ import { OPEN_LIMIT, SEARCH_MIN, INSIDE_MIN } from '../lib/text';
       }
     }
     const drawers = byCh.size;
-    const total = [...cab.querySelectorAll<HTMLElement>('.count')].reduce((n, c) => n + Number(bowdlerized ? c.dataset.clean : c.dataset.total), 0);
-    status.textContent = !q ? `${total.toLocaleString('en-US')} cards.`
+    status.textContent = !q ? `${cardTotal(cab).toLocaleString('en-US')} cards.`
       : !searching ? 'Keep typing: search starts at two letters.'
       : !index ? 'Loading the catalog.'
       : !matches.length ? `No cards match “${raw}.”`
-      : matches.length > limit ? `${matches.length} cards match. Keep typing to open the drawers.`
+      : matches.length > limit ? `${capital(spell(matches.length))} cards match. Keep typing to open the drawers.`
       : matches.length === 1 ? 'One card matches. Press Enter to open it.'
-      : `${matches.length} cards match in ${drawers} ${drawers === 1 ? 'drawer' : 'drawers'}.`;
+      : `${capital(spell(matches.length))} cards match in ${spell(drawers)} ${drawers === 1 ? 'drawer' : 'drawers'}.`;
     const single = searching && !!index && matches.length === 1;
     status.classList.toggle('visually-hidden', single);
     document.getElementById('enter-hint')!.hidden = !(searching && !!index && matches.length > 0);
   }
 
+  /** Wire up the cabinet's search, Bowdlerize, Pick a Card and any directly loaded card on each visit to the page. */
   function setup() {
     const cab = document.getElementById('cabinet');
     const input = document.getElementById('q') as HTMLInputElement | null;
     if (!cab || !input) return;
     const base = cab.dataset.base!;
     let timer = 0;
+    /** Render the current search right away, with no view transition. */
+    const renderNow = () => {
+      lastQ = '';
+      render(cab, fold(input.value), input.value.trim().toLowerCase());
+      lastQ = fold(input.value);
+    };
 
     const go = (now = false) => {
       const raw = input.value.trim().toLowerCase();
@@ -200,7 +220,7 @@ import { OPEN_LIMIT, SEARCH_MIN, INSIDE_MIN } from '../lib/text';
         if (!now && motion && document.startViewTransition) document.startViewTransition(() => render(cab, q, raw)).ready.catch(() => {});
         else render(cab, q, raw);
       };
-      if (q.length >= Number(cab.dataset.searchMin) && !index) load(base).then(() => { lastQ = ''; run(); });
+      if (q.length >= SEARCH_MIN && !index) load(base).then(() => { lastQ = ''; run(); }, () => { document.getElementById('status')!.textContent = "Couldn't load the catalog. Keep typing to try again."; });
       else run();
     };
 
@@ -217,19 +237,14 @@ import { OPEN_LIMIT, SEARCH_MIN, INSIDE_MIN } from '../lib/text';
     const bowd = document.getElementById('bowdlerize') as HTMLInputElement | null;
     bowdlerized = bowdlerizeOn();
     // Count only the cards Bowdlerize leaves showing.
-    if (!input.value.trim()) {
-      const total = [...cab.querySelectorAll<HTMLElement>('.count')].reduce((n, c) => n + Number(bowdlerized ? c.dataset.clean : c.dataset.total), 0);
-      document.getElementById('status')!.textContent = `${total.toLocaleString('en-US')} cards.`;
-    }
+    if (!input.value.trim()) document.getElementById('status')!.textContent = `${cardTotal(cab).toLocaleString('en-US')} cards.`;
     if (bowd) {
       bowd.checked = bowdlerized;
       bowd.addEventListener('change', async () => {
         bowdlerized = bowd.checked;
         setBowdlerize(bowdlerized);
-        await load(base);
-        lastQ = '';
-        render(cab, fold(input.value), input.value.trim().toLowerCase());
-        lastQ = fold(input.value);
+        await load(base).catch(() => {});
+        renderNow();
       });
     }
     const boot = takeBoot();
@@ -257,7 +272,7 @@ import { OPEN_LIMIT, SEARCH_MIN, INSIDE_MIN } from '../lib/text';
             if (!(e.target as Element).matches?.('dialog.viewer')) return;
             document.removeEventListener('close', shut, true);
             setTimeout(() => {
-              if (!openCh) return;
+              if (!openCh || !cab.isConnected) return;
               const ch = openCh;
               openCh = 0;
               lastQ = '\u0000';
@@ -268,10 +283,10 @@ import { OPEN_LIMIT, SEARCH_MIN, INSIDE_MIN } from '../lib/text';
           };
           document.addEventListener('close', shut, true);
         }
-      });
+      }).catch(() => {});
     } else if (input.value) go(true);
 
-    input.addEventListener('focus', () => { load(base); }, { once: true });
+    input.addEventListener('focus', () => { load(base).catch(() => {}); }, { once: true });
     new ResizeObserver(() => setSlot(cab)).observe(cab);
     narrow.onchange = () => { if (input.value || openCh) { lastQ = '\u0000'; go(true); } };
     input.addEventListener('input', () => { openCh = 0; clearTimeout(timer); timer = window.setTimeout(() => go(), 90); });
@@ -279,15 +294,13 @@ import { OPEN_LIMIT, SEARCH_MIN, INSIDE_MIN } from '../lib/text';
       if (e.key !== 'Enter') return;
       e.preventDefault();
       clearTimeout(timer);
-      await load(base);
-      lastQ = '';
-      render(cab, fold(input.value), input.value.trim().toLowerCase());
-      lastQ = fold(input.value);
+      await load(base).catch(() => {});
+      renderNow();
       if (matches.length) pull(matches[0].slug);
     });
     // Pick a Card: clear the search and open a random card, with its whole drawer as the deck.
     document.getElementById('pick')?.addEventListener('click', async () => {
-      await load(base);
+      await load(base).catch(() => {});
       if (!index?.length) return;
       const pool = bowdlerized ? index.filter((x) => !x.hide) : index;
       const e = pool[Math.floor(Math.random() * pool.length)];
@@ -296,15 +309,15 @@ import { OPEN_LIMIT, SEARCH_MIN, INSIDE_MIN } from '../lib/text';
       navigate(`${base}${e.slug}/`);
     });
     /** Open a card over the cabinet from its tab, or load its page when no tab is showing. */
-    function pull(slug: string) {
-      const tab = [...cab.querySelectorAll<HTMLAnchorElement>('a.tab')].find((a) => a.offsetParent && a.pathname.endsWith(`/${slug}/`));
+    const pull = (slug: string) => {
+      const tab = tabFor(slug);
       if (tab) openCard(tab);
       else navigate(`${base}${slug}/`);
-    }
+    };
   }
 
   document.addEventListener('astro:page-load', setup);
-  // Escape with no card open highlights the search term so typing replaces it; a second Escape clears it.
+  // On Escape with no card open, select the search text; on a second Escape, clear it.
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open]')) return;
     const input = document.getElementById('q') as HTMLInputElement | null;

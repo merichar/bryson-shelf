@@ -37,10 +37,13 @@ export function searchKey(term: string, subjects: string[] = []): string {
   }).join(' ');
 }
 
-/** Rank a search match: 1 when the query starts a word, 2 when it sits inside a word (queries of three or more characters), 0 for no match. */
+/** The shortest query that searches. */
 export const SEARCH_MIN = 2;
+/** The shortest query that also matches inside words. */
 export const INSIDE_MIN = 3;
+/** The most matches the cabinet opens as trays of card tops. */
 export const OPEN_LIMIT = 40;
+/** Rank a search match: 1 when the query starts a word, 2 when it sits inside a word (queries of three or more characters), 0 for no match. */
 export function matchTier(folded: string, q: string): 0 | 1 | 2 {
   if (q.length < SEARCH_MIN) return 0;
   if ((' ' + folded).includes(' ' + q)) return 1;
@@ -61,7 +64,7 @@ export function keepAffixes(s: string): string {
 
 /** Make the filing key for alphabetical order, as catalogs file: ignore accents and punctuation, and skip a leading "the," "a," "an," "to" or hyphen. */
 export function fileKey(term: string): string {
-  return fold(term).trim().replace(/^(the|a|an|to) /, '');
+  return fold(term).replace(/^(the|a|an|to) /, '');
 }
 
 /** Compare two terms in filing order. */
@@ -69,7 +72,7 @@ export function byFiling(a: string, b: string): number {
   return fileKey(a).localeCompare(fileKey(b), 'en');
 }
 
-/** Bowdlerize, the viewer's choice to hide slurs, sexual terms and profanity, kept in the browser for every page. */
+/** Bowdlerize, the reader's choice to hide slurs, sexual terms and profanity, kept in the browser for every page. */
 const BOWDLERIZE_KEY = 'mia-bowdlerize';
 export function bowdlerizeOn(): boolean {
   try { return localStorage.getItem(BOWDLERIZE_KEY) === '1'; } catch { return false; }

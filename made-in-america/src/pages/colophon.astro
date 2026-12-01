@@ -25,7 +25,7 @@ const toneRows = [['Plain', toneCount.plain], ['Opinion', toneCount.opinion], ['
 const glossed = words.filter((w) => w.gloss).length;
 const bowd = { all: words.filter((w) => w.bowdlerize).length, epithet: words.filter((w) => w.bowdlerize === 'epithet').length, sex: words.filter((w) => w.bowdlerize === 'sex').length, profanity: words.filter((w) => w.bowdlerize === 'profanity').length };
 const masked = words.filter((w) => w.reveal).length;
-const activeSlurs = words.filter((w) => w.note === 'A slur still in active use.').length;
+const activeSlurs = words.filter((w) => w.note?.startsWith('A slur still in active use.')).length;
 const glossTotal = 730;
 const pct = (n: number) => `${(n / 1742 * 100).toFixed(1)}%`;
 const byChapter = chapters.map((c) => words.filter((w) => w.chapter === c.number).length);
@@ -95,9 +95,9 @@ const bookshop = 'https://bookshop.org/p/books/made-in-america-an-informal-histo
     <h3 id="adjudication">6. Adjudication</h3>
     <p>Models struggle to correct their own reasoning without external feedback (Huang et al., 2024). A verifier rereading a source page does have evidence to consult, but shared weights make correlated errors plausible, and this audit did not measure them. I therefore reviewed the audit's least confident calls by category and reversed 53 of the 461 removals. The restored dates mean different things, though the brackets mark them all alike as supplied:</p>
     <ul>
-      <li>15 words got 1930, when the passage says the film industry's Production Code banned them. That shows the words were known by 1930, not when they began.</li>
-      <li>18 entertainment-trade slang terms got the 1920s, the period of use the passage describes.</li>
-      <li>19 card-game phrases got "after" the year the game reached America (1790 for faro, 1848 for poker, 1890 for bridge). That's an earliest plausible date only if the phrase arose in American play; a game can arrive with its terminology.</li>
+      <li>Fifteen words got 1930, when the passage says the film industry's Production Code banned them. That shows the words were known by 1930, not when they began.</li>
+      <li>Eighteen entertainment-trade slang terms got the 1920s, the period of use the passage describes.</li>
+      <li>Nineteen card-game phrases got "after" the year the game reached America (1790 for faro, 1848 for poker, 1890 for bridge). That's an earliest plausible date only if the phrase arose in American play; a game can arrive with its terminology.</li>
       <li>Skedaddle got its list's date back, for consistency with the other 15 dialect words.</li>
     </ul>
     <p>The review covered categories the audit flagged, not a random sample, so the 11.5% reversal rate is not an estimate of the verifier's error rate. Brackets mark every supplied date, following the library cataloger's convention for information not taken from the item itself: [c. 1620] is supplied, and 1839 is the book's. Today {dated.stated.toLocaleString('en-US')} cards carry a date from the book, {dated.era.toLocaleString('en-US')} a supplied date and {dated.none.toLocaleString('en-US')} none. A card that calls a word older, newer or later names what it is compared with, as the book does, and 33 summaries that left the comparison out were rewritten from their passages.</p>
@@ -128,7 +128,7 @@ const bookshop = 'https://bookshop.org/p/books/made-in-america-an-informal-histo
         <tr><th scope="row">No usable entry, not shipped</th><td>66</td></tr>
       </tbody>
     </table>
-    <p>The {glossed.toLocaleString('en-US')} that shipped appear on their cards in brackets, the same convention as supplied dates, so they're never mistaken for the book. Most corrections narrowed a draft that added detail the dictionary doesn't support, such as an ingredient in a recipe. The first lookup lost 62 drafts to its own shortcuts. It kept only the first six meanings for each part of speech and 12 per word, and the meaning a card needs is often far down the list: the cargo space of a ship is the 47th of 48 meanings for hold. It also stopped at entries that only point elsewhere, such as "Alternative form of badmouth," which left nothing to check against. A second lookup fetched every meaning and followed each pointer to the entry it names, and the same check recovered all 62.</p>
+    <p>The {glossed.toLocaleString('en-US')} that shipped appear on their cards in brackets, the same convention as supplied dates, so they're never mistaken for the book. Most corrections narrowed a draft that added detail the dictionary doesn't support, such as an ingredient in a recipe. The first lookup lost 62 drafts to its own shortcuts. It kept only the first six meanings for each part of speech and 12 per word, and the right meaning is often far down the list: the cargo space of a ship is the 47th of 48 meanings for hold. It also stopped at entries that only point elsewhere, such as "Alternative form of badmouth," which left nothing to check against. A second lookup fetched every meaning and followed each pointer to the entry it names, and the same check recovered all 62.</p>
 
     <h3 id="missed">9. What the Audits Missed</h3>
     <p><b>Slurs.</b> The book documents the etymologies of some slurs. Nothing in the extraction or either audit flagged them. The agents treated them as ordinary vocabulary until I stumbled over them myself. The {activeSlurs} still in active use carry a bracketed note saying so; {spell(masked)} of them are masked.</p>
@@ -195,18 +195,16 @@ const bookshop = 'https://bookshop.org/p/books/made-in-america-an-informal-histo
   /* Set the whole Colophon on a sheet of card stock, like a printed page. */
   .colophon { display: grid; grid-template-columns: minmax(0, 1fr); margin: 1.5rem 0 2rem; padding: 1.5rem 2.5rem 2.5rem 4.5rem; background: var(--card); color: var(--card-ink); border-radius: 2px; box-shadow: 0 1px 0 rgba(0, 0, 0, .08), 0 24px 40px -18px var(--shadow); }
   .colophon :is(h1, h3, p, li, td, th, caption, cite, a) { color: var(--card-ink); }
-  .colophon .page-head p { color: var(--card-ink); }
-  .colophon .figures caption, .colophon .about h4 { color: var(--card-muted); }
+  .colophon .figures caption { color: var(--card-muted); }
   @media (max-width: 600px) { .colophon { padding: 1rem 1.1rem 1.75rem; margin-inline: -4px; } }
   .dedication-aside { margin-top: 1.5rem; }
   .dedication-aside .dedication { margin: 0; font: italic 400 1.35rem/1.45 var(--sign); }
-  .colophon > .page-head p { font-family: var(--type); font-weight: 700; color: var(--card-ink); }
+  .colophon > .page-head p { font-family: var(--type); font-weight: 700; }
   .colophon > .page-head p.get-book { margin-top: .6rem; font: 400 1rem/1.6 var(--sign); }
-  .about > h2:first-child { margin-top: 1.25rem; }
   @media (min-width: 960px) {
     .colophon { grid-template-columns: minmax(0, 38rem) 20rem; column-gap: 3.5rem; align-items: start; }
     .colophon > .page-head, .colophon > .about { grid-column: 1; }
-    .dedication-aside { grid-column: 2; grid-row: 1 / span 2; position: sticky; top: 2rem; margin-top: var(--lead-top, 5rem); }
+    .dedication-aside { grid-column: 2; grid-row: 1 / span 2; position: sticky; top: 2rem; margin-top: 5rem; }
   }
   .about math[display="block"] { display: block; margin: .75rem 0 1rem; overflow-x: auto; font-size: 1.1em; }
   /* Draw section headings as drawer fronts: an oak strip with a brass label holder and its typed slip, as in the cabinet. */
@@ -223,13 +221,13 @@ const bookshop = 'https://bookshop.org/p/books/made-in-america-an-informal-histo
   .about ol, .about ul { margin: 0 0 1rem; padding-left: 1.4rem; line-height: 1.6; }
   .about li { margin-bottom: .4rem; }
   .refs { font-size: .9rem; }
-  .about var { font-family: "Courier Prime", monospace; font-style: italic; }
-  .figures { border-collapse: collapse; margin: .5rem 0 1.25rem; font: .95rem "Courier Prime", monospace; }
-  .figures caption { text-align: left; font: 600 .75rem var(--sign, sans-serif); letter-spacing: .08em; text-transform: uppercase; padding-bottom: .4rem; }
+  .about var { font-family: var(--type); font-style: italic; }
+  .figures { border-collapse: collapse; margin: .5rem 0 1.25rem; font: .95rem var(--type); }
+  .figures caption { text-align: left; font: 600 .75rem var(--sign); letter-spacing: .08em; text-transform: uppercase; padding-bottom: .4rem; }
   .figures th { text-align: left; font-weight: 400; padding: .15rem 1.25rem .15rem 0; }
   .figures td { text-align: right; padding: .15rem 0 .15rem 1rem; font-variant-numeric: tabular-nums; }
   .bars { width: 100%; }
   .bars td.bar { width: 60%; text-align: left; padding-left: 1rem; }
-  .bars .bar span { display: block; height: .7rem; background: var(--brass, #c7a14c); }
+  .bars .bar span { display: block; height: .7rem; background: var(--brass); }
   @media (max-width: 600px) { h2.label { margin-inline: -.6rem; } }
 </style>
