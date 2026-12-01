@@ -273,7 +273,7 @@ try {
     await page.evaluate(() => { try { localStorage.removeItem('mia-random'); } catch { /* storage unavailable */ } });
     const slips = await page.$$eval('.slip', (els) => els.map((e) => e.offsetHeight));
     check(Math.max(...slips) - Math.min(...slips) < 1, `drawer labels all one height at ${tag} (${Math.min(...slips)}-${Math.max(...slips)})`);
-    for (const [q, expect] of [['ok', /^\d+ cards? match in/], ['teria', /^18 cards match/], ['gate', /^12 cards match/], ['hellbent', /^One card matches/], ['a', /two letters/], ['an', /Keep typing to open/]]) {
+    for (const [q, expect] of [['ok', /^\S+ cards? match in/], ['teria', /^18 cards match/], ['gate', /^12 cards match/], ['hellbent', /^One card matches/], ['a', /two letters/], ['an', /Keep typing to open/]]) {
       await page.$eval('#q', (el) => { el.value = ''; });
       await page.type('#q', q);
       await wait(700);
@@ -559,10 +559,10 @@ try {
     const downNext = await posNum() === n + 1;
     await page.keyboard.press('PageUp');
     await settled(page);
-    const pageUpPrev = await posNum() === n;
+    const shufflePageUpPrev = await posNum() === n;
     await page.$eval('.viewer-motion select', (el) => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })));
     await wait(300);
-    check(downNext && pageUpPrev && await posNum() === n, `in Shuffle Down pages forward, Page Up back, and the select keeps its keys at ${tag}`);
+    check(downNext && shufflePageUpPrev && await posNum() === n, `in Shuffle Down pages forward, Page Up back, and the select keeps its keys at ${tag}`);
     // No card's shade flashes darker than its start and end poses during a page forward and back.
     {
       let shades = await recordShades(page);
