@@ -1,0 +1,235 @@
+---
+import Base from '../layouts/Base.astro';
+import { url, words } from '../lib/data';
+import chapters from '../../data/chapters.json';
+const dated = {
+  stated: words.filter((w) => w.date_source === 'stated').length,
+  era: words.filter((w) => w.date_source === 'era').length,
+  none: words.filter((w) => !w.date_source).length,
+};
+const years = words.map((w) => w.year).filter((y): y is number => y != null);
+const centuries = [...years.reduce((m, y) => m.set(Math.floor(y / 100) * 100, (m.get(Math.floor(y / 100) * 100) ?? 0) + 1), new Map<number, number>())].sort((a, b) => a[0] - b[0]);
+const centuryMax = Math.max(...centuries.map(([, n]) => n));
+const median = [...years].sort((a, b) => a - b)[Math.floor(years.length / 2)];
+const distinct = new Set(words.map((w) => w.term)).size;
+const pdfPages = chapters.reduce((n, c) => n + c.pdf_pages[1] - c.pdf_pages[0] + 1, 0);
+const audit = [
+  ['Kept', 1250],
+  ['Removed', 461],
+  ['Changed', 17],
+  ['Found in the book', 14],
+] as const;
+const toneCount = { plain: words.filter((w) => !w.tone).length, opinion: words.filter((w) => w.tone === 'opinion').length, satire: words.filter((w) => w.tone === 'satire').length };
+const spell = (n: number) => (n < 10 ? ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'][n] : n.toLocaleString('en-US'));
+const toneRows = [['Plain', toneCount.plain], ['Opinion', toneCount.opinion], ['Satire', toneCount.satire]] as const;
+const glossed = words.filter((w) => w.gloss).length;
+const bowd = { all: words.filter((w) => w.bowdlerize).length, epithet: words.filter((w) => w.bowdlerize === 'epithet').length, sex: words.filter((w) => w.bowdlerize === 'sex').length, profanity: words.filter((w) => w.bowdlerize === 'profanity').length };
+const masked = words.filter((w) => w.reveal).length;
+const activeSlurs = words.filter((w) => w.note === 'A slur still in active use.').length;
+const glossTotal = 730;
+const pct = (n: number) => `${(n / 1742 * 100).toFixed(1)}%`;
+const byChapter = chapters.map((c) => words.filter((w) => w.chapter === c.number).length);
+const perChapter = { min: Math.min(...byChapter), max: Math.max(...byChapter) };
+const pageCount = words.length + chapters.length + 4;
+const bookshop = 'https://bookshop.org/p/books/made-in-america-an-informal-history-of-the-english-language-in-the-united-states-bill-bryson/3b4a31ebda530753';
+---
+<Base title="Colophon" current="colophon">
+  <div class="colophon">
+  <aside class="dedication-aside" aria-label="Dedication">
+    <p class="dedication">Dedicated to Bill Bryson, who could write a chapter on pocket lint and make us wish he’d given it two.</p>
+  </aside>
+  <div class="page-head">
+    <h1>Colophon</h1>
+    <p>This catalog indexes words and phrases explained in Bill Bryson's <cite>Made in America: An Informal History of the English Language in the United States</cite>.</p>
+    <p class="get-book">The stories are best enjoyed in Bryson's own words. <cite>Made in America</cite> is available at your friendly local bookstore. You can also buy it from <a class="external" href={bookshop}>Bookshop.org</a>, which shares its sales with independent bookstores.</p>
+  </div>
+  <div class="about">
+    <section class="drawer-sec">
+    <h2 class="label"><span class="lbl-holder"><span class="lbl-slip">Production Details</span></span><span class="pull" aria-hidden="true"></span></h2>
+    <p>This project was a way for <a class="external" href="https://github.com/merichar">@merichar</a> to explore a practical case study in source-grounded extraction with language-model agents. Entries were drafted by Claude, an AI model made by Anthropic. One orchestrating session managed agents executing the following:</p>
+
+    <ol class="pipeline">
+      <li><b><a href="#context-partitioning">Context Partitioning</a>.</b> The book's text was split into 21 chapter files, with a marker at each page boundary, and divided among seven agents.</li>
+      <li><b><a href="#recall">Extraction as a Recall Task</a>.</b> The agents read every page and wrote one structured record per word: term, date, date source, chapter, page and a one-sentence summary. A script merged the records and folded duplicates.</li>
+      <li><b><a href="#grounding">Grounding and Provenance</a>.</b> Every summary was limited to its source page's claims, and every record carries that page. A rewrite pass removed author attribution from 536 summaries.</li>
+      <li><b><a href="#verification">Generate, Then Verify</a>.</b> Three agents audited all 1,742 dates that had been supplied rather than stated, against the source pages.</li>
+      <li><b><a href="#skedaddle">The Skedaddle Problem</a>.</b> The verifier treated the word used as its worked example differently from 15 comparable words.</li>
+      <li><b><a href="#adjudication">Adjudication</a>.</b> I (the human, hello) reviewed the audit and fixed some interesting choices.</li>
+      <li><b><a href="#voice">Voice and Satire</a>.</b> A second audit checked whether the book offers each word straight, as opinion or as satire.</li>
+      <li><b><a href="#glosses">Supplied Definitions</a>.</b> Where the book lacks a definition or only implies one, a dictionary-checked definition appears in brackets.</li>
+      <li><b><a href="#missed">What the Audits Missed</a>.</b> Slurs, verdict cards and circular definitions, which a human reading caught, and the Bowdlerize switch.</li>
+      <li><b><a href="#errors">Errors in the Source</a>.</b> Two errors in the book, how they surfaced and how they were confirmed.</li>
+      <li><b><a href="#dataset">The Resulting Dataset</a>.</b> What the catalog holds, by date and density.</li>
+    </ol>
+
+    <h3 id="context-partitioning">1. Context Partitioning</h3>
+    <p>The chapters run 157,639 words, roughly 200,000 tokens, enough to fill most of even a large context window. Long contexts are used unevenly: on two retrieval tasks, multi-document question answering and key-value retrieval, performance was often highest when the relevant material appeared near the beginning or end of the input (Liu et al., 2024). That gives a reason to partition an exhaustive extraction task, where a word missed in the middle of a long input leaves no trace. This project did not measure whether partitioning improved recall.</p>
+    <p>The chapters were therefore partitioned across seven agents, each in a separate context, in contiguous groups balanced at 18,769 to 27,156 words, or about 25,000 to 36,000 tokens per agent. Partitioning also cuts the attention cost. Self-attention scales with the square of sequence length (Vaswani et al., 2017), so for <var>k</var> equal partitions of <var>n</var> tokens,</p>
+    <math display="block"><mrow><mi>k</mi><msup><mrow><mo stretchy="false">(</mo><mfrac><mi>n</mi><mi>k</mi></mfrac><mo stretchy="false">)</mo></mrow><mn>2</mn></msup><mo>=</mo><mfrac><msup><mi>n</mi><mn>2</mn></msup><mi>k</mi></mfrac><mo>.</mo></mrow></math>
+    <p>Seven equal partitions would reduce the quadratic attention term by a factor of seven. The actual partitions were unequal, and the project measured no change in runtime or cost. No agent sees the whole book, so cross-chapter consistency becomes the merge step's job.</p>
+
+    <h3 id="recall">2. Extraction as a Recall Task</h3>
+    <p>Retrieval-based extraction, in which passages are searched for and then summarized, presupposes a query. The book's explanations resist that: most come embedded in lists, asides and parentheses, as in "drool, teeter, hub, swamp, squirt." The agents were instead instructed to read every page in order and decide, sentence by sentence, whether the text explains a word or merely uses one. That is a classification task over the full text, not a search problem.</p>
+    <p>The instructions were deliberately recall-oriented. A missed word is unrecoverable and invisible in the output, while a spurious or duplicate record is cheap to detect downstream. Each list item became its own record, and a word discussed in several places with different information became several records: O.K. has three, on pages 143, 222 and 616. The resulting density varies about fivefold, from 8.7 cards per thousand words in chapter 4 to 45.3 in chapter 17, and chapter length explains only about a quarter of the variance in cards per chapter (<var>r</var> = 0.53, <var>r</var><sup>2</sup> = 0.28). The count tracks how list-heavy a chapter is, not how long it is.</p>
+
+    <h3 id="grounding">3. Grounding and Provenance</h3>
+    <p>The model's training data includes a great deal of etymology, some of it inconsistent with the book. A summary generated from that parametric knowledge is indistinguishable in fluency from one generated from the page. The instructions therefore restricted every summary to claims made on the source page, with no outside etymology, and every record carries its page as provenance. The model's knowledge is used to recognize an explanation; the page alone determines what the card asserts. The exceptions are the two corrections described under Errors in the Source, and they are marked.</p>
+
+    <h3 id="verification">4. Generate, Then Verify</h3>
+    <p>Where the book gave no date for a word, the extraction agents supplied one from the period of the passage, recorded as a separate date source. That heuristic works when a passage concerns a period and fails when it concerns a list. To find the failures, a second pass posed a narrower question to the same model: given this record and its source page, with the pages before and after, does the passage support this date for this word? Verifying a specific claim against a specific page is a more constrained task than generating the claim. Separating generation from checking has precedent in trained verifiers that rank candidate solutions (Cobbe et al., 2021), though this project prompted the same model instead of training a verifier.</p>
+    <p>The audit's error costs were asymmetric by design. Let <var>p</var> be the probability that a supplied date is supported, <var>c</var><sub>w</sub> the cost of showing a wrong date and <var>c</var><sub>m</sub> the cost of removing a right one. Keeping minimizes expected cost when</p>
+    <math display="block"><mrow><mo stretchy="false">(</mo><mn>1</mn><mo>&minus;</mo><mi>p</mi><mo stretchy="false">)</mo><msub><mi>c</mi><mi>w</mi></msub><mo>&lt;</mo><mi>p</mi><msub><mi>c</mi><mi>m</mi></msub><mspace width="1em"></mspace><mo>&hArr;</mo><mspace width="1em"></mspace><mi>p</mi><mo>&gt;</mo><mfrac><msub><mi>c</mi><mi>w</mi></msub><mrow><msub><mi>c</mi><mi>w</mi></msub><mo>+</mo><msub><mi>c</mi><mi>m</mi></msub></mrow></mfrac></mrow></math>
+    <p>Because a wrong date misleads a reader and a missing one only leaves a gap, <var>c</var><sub>w</sub> &gt; <var>c</var><sub>m</sub> and the threshold sits above one-half. The instruction "when in doubt, remove the date" is the qualitative form of that rule; the agents did not compute probabilities. Three agents split the 1,742 supplied dates:</p>
+    <table class="figures">
+      <caption>Audit of 1,742 supplied dates</caption>
+      <tbody>
+        {audit.map(([label, n]) => <tr><th scope="row">{label}</th><td>{n.toLocaleString('en-US')}</td><td>{pct(n)}</td></tr>)}
+      </tbody>
+    </table>
+    <p>More than a quarter of supplied dates lacked support in the text, a measure of how far the passage-period heuristic overreaches.</p>
+
+    <h3 id="skedaddle">5. The Skedaddle Problem</h3>
+    <p>The verifier removed the date from the word used in its worked example and retained dates for 15 comparable words. Its notes leave the reason uncertain. The book lists 17 British regional words the colonists brought over, among them skedaddle, "a north British dialect word meaning to spill something noisy, like a bag of coal." All 17 had the same supplied date, about 1620, on the same evidence, and the audit instructions used skedaddle as their worked example of a date to remove. The verifier removed skedaddle's date, promoted swamp to the 1626 date the book states elsewhere and kept the other 15, though the instructions' reasoning applied to all of them equally.</p>
+    <p>Two explanations are confounded here. Models learn tasks from examples in a prompt, and their performance is sensitive to which examples appear and in what order (Brown et al., 2020; Zhao et al., 2021), so the example may have been applied as a label for that one item rather than as an instance of a rule. But the verifier's own note on skedaddle reads, "Outside sources put it at the Civil War." The instructions permitted removal when outside knowledge contradicted a date, so the model's parametric knowledge of this one word may have triggered the rule where the text alone did not. With one observation the two can't be separated. The practical lesson holds either way: a worked example in an instruction should be synthetic or drawn from outside the data being processed, or it becomes a special case.</p>
+
+    <h3 id="adjudication">6. Adjudication</h3>
+    <p>Models struggle to correct their own reasoning without external feedback (Huang et al., 2024). A verifier rereading a source page does have evidence to consult, but shared weights make correlated errors plausible, and this audit did not measure them. I therefore reviewed the audit's least confident calls by category and reversed 53 of the 461 removals. The restored dates mean different things, though the brackets mark them all alike as supplied:</p>
+    <ul>
+      <li>15 words got 1930, when the passage says the film industry's Production Code banned them. That shows the words were known by 1930, not when they began.</li>
+      <li>18 entertainment-trade slang terms got the 1920s, the period of use the passage describes.</li>
+      <li>19 card-game phrases got "after" the year the game reached America (1790 for faro, 1848 for poker, 1890 for bridge). That's an earliest plausible date only if the phrase arose in American play; a game can arrive with its terminology.</li>
+      <li>Skedaddle got its list's date back, for consistency with the other 15 dialect words.</li>
+    </ul>
+    <p>The review covered categories the audit flagged, not a random sample, so the 11.5% reversal rate is not an estimate of the verifier's error rate. Brackets mark every supplied date, following the library cataloger's convention for information not taken from the item itself: [c. 1620] is supplied, and 1839 is the book's. Today {dated.stated.toLocaleString('en-US')} cards carry a date from the book, {dated.era.toLocaleString('en-US')} a supplied date and {dated.none.toLocaleString('en-US')} none. A card that calls a word older, newer or later names what it is compared with, as the book does, and 33 summaries that left the comparison out were rewritten from their passages.</p>
+    <div class="key">
+      <span><span class="stamp" aria-hidden="true"><b>1839</b></span>A date the book gives</span>
+      <span><span class="stamp era" aria-hidden="true"><b>[c. 1620]</b></span>A date supplied from the period the passage covers</span>
+    </div>
+
+    <h3 id="voice">7. Voice and Satire</h3>
+    <p>A tone audit had three agents reread every card against its page and label it <b>plain</b>, <b>opinion</b> (the book's sincere judgment stated as fact) or <b>satire</b> (a position the book doesn't hold, or a parody coinage: a term made to imitate its target in order to ridicule it). Opinion cards were rewritten to credit the book, as in "proposed replacements like utility access hole and sewer hole that the book calls clumsy." Satire cards carry a red SATIRE stamp.</p>
+    <table class="figures">
+      <caption>Tone of {words.length.toLocaleString('en-US')} cards</caption>
+      <tbody>
+        {toneRows.map(([label, n]) => <tr><th scope="row">{label}</th><td>{n.toLocaleString('en-US')}</td><td>{(n / words.length * 100).toFixed(1)}%</td></tr>)}
+      </tbody>
+    </table>
+    <p>Defining satire took two amendments. The first brief missed parody coinages whose summaries already explained the joke, such as Beard and Cerf's invented euphemisms. The fix overcorrected: "invented to mock" swept in 27 insults, joke words and joke abbreviations, including the 1830s fad that produced O.K., until a narrower rule (parody only) returned them to plain. The brief's own worked example was also wrong. It cited "Maggio rightly outlaws it" as sarcasm, but the passage reads "(and rightly in my view)." An agent that read the page labeled it opinion and flagged the error.</p>
+    <p>Before seeing the results, I predicted that satire would turn up only in the final chapter. It did: all {spell(toneCount.satire)} stamped cards are parody coinages from chapter 21. The audit first labeled one of them, femhole, as opinion, taking the author's sarcastic "genuine ridiculousness" at face value, and I reversed it on review. The closest candidates for satire in the author's own voice, mock-grave lines about 1920s advertising (B.O. and Cutex), I judged editorializing.</p>
+
+    <h3 id="glosses">8. Supplied Definitions</h3>
+    <p>Grounding has a cost. When the book only lists a word with a date ("chute (1804), butte and picayune (1805)"), a card limited to the page's claims can't say what the word means. Three agents read every card and drafted a short definition wherever a reader couldn't tell the meaning from the card, choosing the sense the passage is about and skipping anything they weren't sure of. Each draft was then checked against the word's Wiktionary entry by a separate pass.</p>
+    <table class="figures">
+      <caption>{glossTotal.toLocaleString('en-US')} drafted definitions</caption>
+      <tbody>
+        <tr><th scope="row">Confirmed</th><td>543</td></tr>
+        <tr><th scope="row">Corrected to the dictionary</th><td>110</td></tr>
+        <tr><th scope="row">Dropped as unsupported</th><td>11</td></tr>
+        <tr><th scope="row">No usable entry, not shipped</th><td>66</td></tr>
+      </tbody>
+    </table>
+    <p>The {glossed.toLocaleString('en-US')} that shipped appear on their cards in brackets, the same convention as supplied dates, so they're never mistaken for the book. Most corrections narrowed a draft that added detail the dictionary doesn't support, such as an ingredient in a recipe. The first lookup lost 62 drafts to its own shortcuts. It kept only the first six meanings for each part of speech and 12 per word, and the meaning a card needs is often far down the list: the cargo space of a ship is the 47th of 48 meanings for hold. It also stopped at entries that only point elsewhere, such as "Alternative form of badmouth," which left nothing to check against. A second lookup fetched every meaning and followed each pointer to the entry it names, and the same check recovered all 62.</p>
+
+    <h3 id="missed">9. What the Audits Missed</h3>
+    <p><b>Slurs.</b> The book documents the etymologies of some slurs. Nothing in the extraction or either audit flagged them. The agents treated them as ordinary vocabulary until I stumbled over them myself. The {activeSlurs} still in active use carry a bracketed note saying so; {spell(masked)} of them are masked.</p>
+    <p>Four cards recorded a slur only to repeat the book's verdict that "no reasonable person" argues for its acceptance, and were deleted.</p>
+    <p><b>Circular definitions.</b> Some cards defined their headwords only by each other, such as the Civil War battles each named by the other side's name (Antietam was "the Southern Sharpsburg"). They were reworded to say what the word means. Seven more cards gave a word's date or origin but not its meaning, and now carry a supplied definition.</p>
+    <p><b>Bowdlerize.</b> A switch on the cabinet and the Shelf List hides {bowd.all.toLocaleString('en-US')} cards: {bowd.epithet} slurs, including the two homophobic ones; {bowd.sex} sexual terms, from the obscene to the brothel and masturbation euphemisms; and {bowd.profanity} profanities. It's named for Thomas Bowdler, whose 1818 Family Shakespeare gave English the verb, and who would have cut more.</p>
+
+    <h3 id="errors">10. Errors in the Source</h3>
+    <p>Two cards correct the book in parentheses. Neither was found by systematic fact-checking. Both surfaced while the orchestrating session reread records that the summary rewrite had flagged as awkward, and they were found in different ways:</p>
+    <ul>
+      <li><b>Mill:</b> the book derives the word from the Latin <i>millesimus</i>, "thousandth," then values a mill at one-hundredth of a penny. The derivation is the clue that prompted the check; the statute settles it. Section 20 of the <a class="external" href="https://www.usmint.gov/content/usmint/us/en/learn/history/historical-documents/coinage-act-of-april-2-1792.html">Coinage Act of 1792</a> defines a mill as one-thousandth of a dollar, or one-tenth of a cent. It was a unit of account, not a coin: Section 9's list of authorized coins ends at the half-cent.</li>
+      <li><b>Tree Planters State:</b> the book gives it as Indiana's nickname. This one came from the model's parametric knowledge and was later checked against primary sources. Nebraska's legislature adopted the nickname by resolution on April 4, 1895, as the "Tree Planters' State," with the apostrophe after the s, as the resolution's sponsor reproduced it in the <a class="external" href="https://www.govinfo.gov/content/pkg/GPO-CRECB-1918-pt6-v56/pdf/GPO-CRECB-1918-pt6-v56-3-2.pdf">Congressional Record</a> (page 5456) and as the <a class="external" href="https://govdocs.nebraska.gov/epubs/l3000/D001-1922.pdf">Nebraska Blue Book</a> (page 19) prints it. One automated search summary consulted during that check attributed the nickname to Maryland, which is why the correction rests on primary sources and not on summaries.</li>
+    </ul>
+    <p>On each card, the book's claim stays in the summary and the correction follows in brackets, so readers can tell whose is whose. These are the only places where knowledge from outside the book appears on a card. No systematic check of the book's claims was attempted, so its error rate is unknown, and the catalog otherwise records what the book says, including claims later scholarship may dispute.</p>
+
+    <h3 id="dataset">11. The Resulting Dataset</h3>
+    <p>The catalog holds {words.length.toLocaleString('en-US')} cards for {distinct.toLocaleString('en-US')} distinct terms, {(words.length / pdfPages).toFixed(2)} per page across {pdfPages.toLocaleString('en-US')} pages of chapter text. For sorting, each date maps to a year (a decade to its fifth year, a century to its 50th, "early," "mid" and "late" to the 10th, 50th and 90th). The median dated card is from {median}. The oldest is Greenland, from about 982. Fourteen cards tie for the latest sorting year, among them canola, the Scholastic Assessment Test and the satirical dictionary's coinages, such as stolen nonhuman animal carrier for milkman.</p>
+    <table class="figures bars">
+      <caption>Dated cards by sorting year</caption>
+      <tbody>
+        {centuries.map(([c, n]) => <tr><th scope="row">{c}-{c + 99}</th><td>{n.toLocaleString('en-US')}</td><td class="bar"><span style={`width: ${(n / centuryMax * 100).toFixed(1)}%`}></span></td></tr>)}
+      </tbody>
+    </table>
+
+    <h3>Limitations</h3>
+    <ul>
+      <li><b>No precision or recall estimate.</b> No independent list of the words this book explains exists, and the project reports neither measure. Precision could be estimated by checking a random sample of cards against their pages, and recall by having someone independently mark the words explained on a random sample of pages and checking what the catalog captured.</li>
+      <li><b>Sampling variance.</b> The model samples its output, so rerunning the pipeline would produce a largely overlapping but not identical set of records.</li>
+      <li><b>Correlated errors.</b> Every automated stage used the same model family, so errors that model tends to make may pass through every stage.</li>
+      <li><b>Date semantics.</b> A supplied date is the period of the passage, not an attestation date. It answers "when does the book place this word," not "when was it first recorded."</li>
+      <li><b>One adjudicator.</b> I did the human review alone, without a second rater or measured agreement.</li>
+    </ul>
+
+    <h3>References</h3>
+    <ul class="refs">
+      <li>Bryson, Bill. 2015. <i>Made in America: An Informal History of the English Language in the United States</i>. New York: HarperCollins e-books. EPUB, ISBN 978-0-06-241741-1. First published in 1994. Page references use a 1,311-page PDF of this edition.</li>
+      <li>Brown, Tom B., et al. 2020. "<a class="external" href="https://proceedings.neurips.cc/paper/2020/hash/1457c0d6bfcb4967418bfb8ac142f64a-Abstract.html">Language Models Are Few-Shot Learners</a>." <i>Advances in Neural Information Processing Systems</i> 33.</li>
+      <li>Cobbe, Karl, et al. 2021. "<a class="external" href="https://arxiv.org/abs/2110.14168">Training Verifiers to Solve Math Word Problems</a>." arXiv:2110.14168.</li>
+      <li>Huang, Jie, et al. 2024. "<a class="external" href="https://proceedings.iclr.cc/paper_files/paper/2024/hash/8b4add8b0aa8749d80a34ca5d941c355-Abstract-Conference.html">Large Language Models Cannot Self-Correct Reasoning Yet</a>." <i>International Conference on Learning Representations</i>.</li>
+      <li>Liu, Nelson F., et al. 2024. "<a class="external" href="https://aclanthology.org/2024.tacl-1.9/">Lost in the Middle: How Language Models Use Long Contexts</a>." <i>Transactions of the Association for Computational Linguistics</i> 12.</li>
+      <li>Vaswani, Ashish, et al. 2017. "<a class="external" href="https://papers.neurips.cc/paper/7181-attention-is-all-you-need.pdf">Attention Is All You Need</a>." <i>Advances in Neural Information Processing Systems</i> 30.</li>
+      <li>Zhao, Zihao, et al. 2021. "<a class="external" href="https://proceedings.mlr.press/v139/zhao21c.html">Calibrate Before Use: Improving Few-Shot Performance of Language Models</a>." <i>International Conference on Machine Learning</i>.</li>
+    </ul>
+
+
+    </section>
+
+    <section class="drawer-sec">
+    <h2 class="label"><span class="lbl-holder"><span class="lbl-slip">The Site</span></span><span class="pull" aria-hidden="true"></span></h2>
+    <p>Astro builds the catalog as {pageCount.toLocaleString('en-US')} static pages, including one for each drawer and one for each card. Each card has its own address so readers can link to a specific entry. When a reader selects a card in the cabinet, JavaScript fetches that page and displays it over the open drawer.</p>
+    <p>The cabinet searches its index in the browser and groups matching cards by drawer. Two letters match the start of a word. With three or more, the search also finds matches within words, so "gate" finds both <i>-gate</i> and <i>Watergate</i>.</p>
+    <p>The <code>npm run check</code> command tests the built site in headless Chrome, including search results and card swipes at phone width. The publishing workflow runs only the build.</p>
+    <p>The <a class="external" href="https://github.com/merichar/bryson-shelf">source code</a> is available under the GNU General Public License 3.0, and the cards under Creative Commons Attribution-ShareAlike 4.0.</p>
+    <p>The <a href={url('type-writer/?from=shelf-list')}>typewriter</a> at the bottom of the Shelf List is a 1939 Underwood Champion portable. It took more time than every other part of the project combined.</p>
+    <p>The full catalog is available as a <a href={url('made-in-america-words.csv')} download>CSV file</a>.</p>
+    <p>The type is Libre Franklin and Courier Prime.</p>
+
+    </section>
+  </div>
+  </div>
+</Base>
+
+<style>
+  /* Set the whole Colophon on a sheet of card stock, like a printed page. */
+  .colophon { display: grid; grid-template-columns: minmax(0, 1fr); margin: 1.5rem 0 2rem; padding: 1.5rem 2.5rem 2.5rem 4.5rem; background: var(--card); color: var(--card-ink); border-radius: 2px; box-shadow: 0 1px 0 rgba(0, 0, 0, .08), 0 24px 40px -18px var(--shadow); }
+  .colophon :is(h1, h3, p, li, td, th, caption, cite, a) { color: var(--card-ink); }
+  .colophon .page-head p { color: var(--card-ink); }
+  .colophon .figures caption, .colophon .about h4 { color: var(--card-muted); }
+  @media (max-width: 600px) { .colophon { padding: 1rem 1.1rem 1.75rem; margin-inline: -4px; } }
+  .dedication-aside { margin-top: 1.5rem; }
+  .dedication-aside .dedication { margin: 0; font: italic 400 1.35rem/1.45 var(--sign); }
+  .colophon > .page-head p { font-family: var(--type); font-weight: 700; color: var(--card-ink); }
+  .colophon > .page-head p.get-book { margin-top: .6rem; font: 400 1rem/1.6 var(--sign); }
+  .about > h2:first-child { margin-top: 1.25rem; }
+  @media (min-width: 960px) {
+    .colophon { grid-template-columns: minmax(0, 38rem) 20rem; column-gap: 3.5rem; align-items: start; }
+    .colophon > .page-head, .colophon > .about { grid-column: 1; }
+    .dedication-aside { grid-column: 2; grid-row: 1 / span 2; position: sticky; top: 2rem; margin-top: var(--lead-top, 5rem); }
+  }
+  .about math[display="block"] { display: block; margin: .75rem 0 1rem; overflow-x: auto; font-size: 1.1em; }
+  /* Draw section headings as drawer fronts: an oak strip with a brass label holder and its typed slip, as in the cabinet. */
+  h2.label { position: sticky; top: .5rem; z-index: 3; display: grid; place-items: center; margin: 2.75rem -2rem 1.1rem; padding: 12px 14px 10px; background: linear-gradient(180deg, var(--oak-light) 0%, var(--oak) 55%, var(--oak-deep) 100%); border-radius: 3px; box-shadow: 0 -.6rem 0 0 var(--card), inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 -2px 0 rgba(0, 0, 0, .25), 0 1px 0 rgba(0, 0, 0, .4), 0 8px 14px -8px var(--shadow); }
+  h2.label .lbl-holder { position: relative; display: block; max-width: 100%; padding: 4px 13px; background: linear-gradient(180deg, var(--brass) 0%, var(--brass-deep) 100%); border-radius: 2px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), inset 0 -1px 0 rgba(0, 0, 0, .3), 0 1px 2px rgba(0, 0, 0, .45); }
+  h2.label .lbl-holder::before, h2.label .lbl-holder::after { content: ""; position: absolute; top: 50%; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, rgba(255, 255, 255, .7), var(--brass-deep) 70%); box-shadow: 0 0 0 1px rgba(0, 0, 0, .25); }
+  h2.label .lbl-holder::before { left: 4px; }
+  h2.label .lbl-holder::after { right: 4px; }
+  h2.label .lbl-slip { display: block; padding: .35rem 1.1rem .3rem; background: var(--card); color: var(--card-ink); font: 700 1.05rem/1.25 var(--type); text-align: center; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .25); }
+  .about h3 { font: 700 1.15rem/1.25 var(--type); margin: 1.75rem 0 .4rem; }
+  .about h3[id] { scroll-margin-top: 1rem; }
+  .about .key { padding-block: 1.25rem 2.25rem; gap: 1rem 2.5rem; color: var(--card-muted); }
+  .about ol.pipeline { padding-left: 1.6rem; }
+  .about ol, .about ul { margin: 0 0 1rem; padding-left: 1.4rem; line-height: 1.6; }
+  .about li { margin-bottom: .4rem; }
+  .refs { font-size: .9rem; }
+  .about var { font-family: "Courier Prime", monospace; font-style: italic; }
+  .figures { border-collapse: collapse; margin: .5rem 0 1.25rem; font: .95rem "Courier Prime", monospace; }
+  .figures caption { text-align: left; font: 600 .75rem var(--sign, sans-serif); letter-spacing: .08em; text-transform: uppercase; padding-bottom: .4rem; }
+  .figures th { text-align: left; font-weight: 400; padding: .15rem 1.25rem .15rem 0; }
+  .figures td { text-align: right; padding: .15rem 0 .15rem 1rem; font-variant-numeric: tabular-nums; }
+  .bars { width: 100%; }
+  .bars td.bar { width: 60%; text-align: left; padding-left: 1rem; }
+  .bars .bar span { display: block; height: .7rem; background: var(--brass, #c7a14c); }
+  @media (max-width: 600px) { h2.label { margin-inline: -.6rem; } }
+</style>
