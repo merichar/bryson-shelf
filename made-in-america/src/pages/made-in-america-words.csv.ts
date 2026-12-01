@@ -6,7 +6,7 @@ const cell = (v: string | number) => {
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 const source: Record<string, string> = { stated: 'Book', era: 'Supplied', '': '' };
-const tone: Record<string, string> = { satire: 'Satire', opinion: 'Editorial', '': '' };
+const tone: Record<string, string> = { satire: 'Satire', opinion: 'Opinion', '': '' };
 
 export function GET() {
   const head = ['Word or Phrase', 'When', 'Date Source', 'Chapter', 'Chapter Title', 'Page', 'Summary', 'Tone', 'Supplied Definition', 'Note'];

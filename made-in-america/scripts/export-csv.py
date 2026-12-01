@@ -9,7 +9,7 @@ root = Path(__file__).resolve().parent.parent
 words = json.loads((root / "data/words.json").read_text(encoding="utf-8"))
 titles = {c["number"]: c["title"] for c in json.loads((root / "data/chapters.json").read_text(encoding="utf-8"))}
 source = {"stated": "Book", "era": "Supplied", "": ""}
-tone = {"satire": "Satire", "opinion": "Editorial", "": ""}
+tone = {"satire": "Satire", "opinion": "Opinion", "": ""}
 out = Path(sys.argv[1]) if len(sys.argv) > 1 else root / "made-in-america-words.csv"
 with out.open("w", newline="", encoding="utf-8") as f:
     w = csv.writer(f)
