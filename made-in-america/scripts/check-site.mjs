@@ -420,6 +420,28 @@ try {
     await settled(page);
     const report = await page.$eval('.viewer-report a[data-report]', (a) => ({ href: a.href, target: a.target })).catch(() => null);
     check(report && report.target === '_blank' && decodeURIComponent(report.href).includes(`/${new URL(gate[1]).pathname.split('/').filter(Boolean).pop()}/`), `the bottom bar's report link follows the card in hand at ${tag}`);
+    // On phones, the bar's settings fold into a panel behind the More button: check that it opens and closes the
+    // panel, then keep the panel showing so the checks below can reach its controls.
+    if (width < 800) {
+      const shown = () => page.$eval('.viewer-foot', (f) => getComputedStyle(f).display !== 'none');
+      const hiddenFirst = !(await shown());
+      await page.click('.viewer-more');
+      await wait(200);
+      const opened = await shown() && await page.$eval('.viewer-more', (b) => b.getAttribute('aria-expanded') === 'true');
+      await page.click('.viewer-more');
+      await wait(200);
+      check(hiddenFirst && opened && !(await shown()), `the More button opens and closes the bar's settings at ${tag}`);
+      const keepOpen = () => {
+        const add = () => {
+          const style = document.createElement('style');
+          style.textContent = '.viewer .viewer-foot { display: flex !important; }';
+          document.head.append(style);
+        };
+        if (document.head) add(); else document.addEventListener('DOMContentLoaded', add);
+      };
+      await page.evaluate(keepOpen);
+      await page.evaluateOnNewDocument(keepOpen);
+    }
     const barBoxes = () => page.evaluate(() => ['.deck-card.active', '.viewer-flash input', '.viewer-motion select'].map((sel) => document.querySelector(sel).getBoundingClientRect().y));
     const beforeFlash = await barBoxes();
     await page.click('.viewer-flash');

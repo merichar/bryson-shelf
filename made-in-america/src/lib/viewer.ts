@@ -181,11 +181,11 @@ function build(): HTMLDialogElement {
       </div>
       <p class="viewer-note"></p>
     </div>
-    <div class="viewer-foot">
+    <div class="viewer-foot" id="viewer-more-panel">
       <div class="viewer-modes">
       <label class="viewer-flash"><input type="checkbox"> Flash Cards</label>
       <label class="viewer-flash viewer-random"><input type="checkbox"> Random Order</label>
-      <label class="viewer-motion">Card Motion <select>
+      <label class="viewer-motion"><span class="viewer-motion-label">Card Motion</span> <select>
         <option value="shuffle">Shuffle</option>
         <option value="carousel">Carousel</option>
         <option value="reduced">Reduced Motion</option>
@@ -194,9 +194,21 @@ function build(): HTMLDialogElement {
       <p class="viewer-report"></p>
     </div>
     <p class="visually-hidden" aria-live="polite" data-live></p>
+    <button type="button" class="viewer-more" aria-label="More" title="More" aria-expanded="false" aria-controls="viewer-more-panel">&middot;&middot;&middot;</button>
     <button type="button" class="viewer-close" aria-label="Close" title="Close">&times;</button>`;
   document.body.append(d);
-  d.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
+  // On phones, open and close the bottom bar's settings from the More button; Escape and a tap elsewhere close them.
+  const more = d.querySelector<HTMLButtonElement>('.viewer-more')!;
+  const showMore = (on: boolean) => { d.classList.toggle('more-open', on); more.setAttribute('aria-expanded', String(on)); };
+  more.addEventListener('click', () => showMore(!d.classList.contains('more-open')));
+  d.addEventListener('pointerdown', (e) => {
+    if (d.classList.contains('more-open') && !(e.target as Element).closest('.viewer-foot, .viewer-more')) showMore(false);
+  }, true);
+  d.addEventListener('close', () => showMore(false));
+  d.addEventListener('cancel', (e) => {
+    e.preventDefault();
+    if (d.classList.contains('more-open')) { showMore(false); more.focus(); } else close();
+  });
   d.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     if (t === d || t.matches('.viewer-stage, .viewer-slot, .viewer-bar, .viewer-controls')) close();
@@ -298,8 +310,11 @@ function onCardLink(e: MouseEvent) {
 
 /** Reserve room under the deck for the fixed bottom bar. */
 function footRoom(d = dialog) {
+  // Reserve the bottom bar's height, or on phones the More button's corner.
+  const more = d?.querySelector<HTMLElement>('.viewer-more');
   const foot = d?.querySelector<HTMLElement>('.viewer-foot');
-  if (foot) d!.style.setProperty('--foot', `${foot.offsetHeight}px`);
+  if (more && getComputedStyle(more).display !== 'none') d!.style.setProperty('--foot', `${more.offsetHeight + 8}px`);
+  else if (foot) d!.style.setProperty('--foot', `${foot.offsetHeight}px`);
 }
 
 function setMotion(m: Motion, d = dialog!) {
@@ -1008,6 +1023,7 @@ async function open(link: HTMLAnchorElement, mode: 'push' | 'replay' | 'direct',
       dialog!.classList.add('opening');
       active()!.style.viewTransitionName = named;
     });
+    vt.updateCallbackDone.catch(() => {});
     vt.ready.catch(() => {});
     vt.finished.catch(() => {}).finally(() => {
       active()?.style.removeProperty('view-transition-name');
@@ -1061,6 +1077,7 @@ function shut(animate = true) {
       link.style.viewTransitionName = named;
       done();
     });
+    vt.updateCallbackDone.catch(() => {});
     vt.ready.catch(() => {});
     vt.finished.catch(() => {});
   } else done();
