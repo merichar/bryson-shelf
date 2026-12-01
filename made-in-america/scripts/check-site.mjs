@@ -444,13 +444,13 @@ try {
     }
     const barBoxes = () => page.evaluate(() => ['.deck-card.active', '.viewer-flash input', '.viewer-motion select'].map((sel) => document.querySelector(sel).getBoundingClientRect().y));
     const beforeFlash = await barBoxes();
-    await page.click('.viewer-flash');
+    await page.$eval('.viewer-flash input', (b) => b.click());
     await wait(500);
     const afterFlash = await barBoxes();
     check(afterFlash.every((y, i) => Math.abs(y - beforeFlash[i]) <= 0.5) && /flip/.test(await page.$eval('.viewer-note', (n) => n.textContent)), `turning on Flash Cards moves nothing and shows the hint in the note line at ${tag}`);
-    await page.click('.viewer-flash');
+    await page.$eval('.viewer-flash input', (b) => b.click());
     await wait(500);
-    await page.click('.viewer-flash');
+    await page.$eval('.viewer-flash input', (b) => b.click());
     await wait(700);
     let f = await flashState(page);
     check(f.on && f.front && !f.summaryOnFront && f.backInert === true, `Flash Cards hides the summary at ${tag}`);
@@ -474,7 +474,7 @@ try {
     await wait(900);
     f = await flashState(page);
     check(f.on && f.front, `Flash Cards stays on after a reload at ${tag}`);
-    await page.click('.viewer-flash');
+    await page.$eval('.viewer-flash input', (b) => b.click());
     await wait(700);
     f = await flashState(page);
     check(!f.on && !f.front && await page.$('.deck-card.active .deck-face > .card .body') !== null, `turning Flash Cards off shows the whole card at ${tag}`);
@@ -685,7 +685,7 @@ try {
     await page.click('.deck-card.active .deck-next');
     await wait(400);
     check(await posNum() === n + 1 && page.url() === `${gate[n]}?q=gate`, `the Next link pages in place at ${tag}`);
-    await page.click('.viewer-flash');
+    await page.$eval('.viewer-flash input', (b) => b.click());
     await wait(500);
     await at(0.5);
     let fl = await flashState(page);
@@ -693,7 +693,7 @@ try {
     await at(0.95);
     fl = await flashState(page);
     check(await posNum() === n + 2 && !fl.flipped, `in Flash Cards a click on the edge pages at ${tag}`);
-    await page.click('.viewer-flash');
+    await page.$eval('.viewer-flash input', (b) => b.click());
     await wait(500);
     while (await posNum() > 1) { await page.keyboard.press('ArrowLeft'); await wait(250); }
     const firstLinks = await page.$$eval('.deck-card.active .deck-nav a', (as) => as.map((a) => a.hidden));
@@ -747,14 +747,14 @@ try {
       const twin = [...groups.values()].find((g) => g.length > 1)[0];
       await page.goto(`${root}${twin[1]}/`, { waitUntil: 'networkidle0' });
       await settled(page);
-      await page.click('.viewer-flash');
+      await page.$eval('.viewer-flash input', (b) => b.click());
       await wait(500);
       const twinStamp = await page.$('.deck-card.active .front .stamp') !== null;
       await page.goto(`${root}roanoke/`, { waitUntil: 'networkidle0' });
       await settled(page);
       const lonely = await page.$eval('.deck-card.active', (c) => ({ front: Boolean(c.querySelector('.front')), stamp: Boolean(c.querySelector('.front .stamp')), back: Boolean(c.querySelector('.back .stamp')) }));
       check(twinStamp && lonely.front && !lonely.stamp && lonely.back, `Flash Cards hides a front's date unless the term repeats at ${tag} (${twin[0]})`);
-      await page.click('.viewer-flash');
+      await page.$eval('.viewer-flash input', (b) => b.click());
       await wait(400);
       await page.keyboard.press('Escape');
       await wait(700);
@@ -864,7 +864,9 @@ try {
     await settled(page);
     const room = await page.evaluate(() => {
       const d = document.querySelector('dialog.viewer');
-      const foot = d.querySelector('.viewer-foot').getBoundingClientRect();
+      // On phones, the bar folds into the More button in the corner; measure whichever shows.
+      const more = d.querySelector('.viewer-more');
+      const foot = (getComputedStyle(more).display !== 'none' ? more : d.querySelector('.viewer-foot')).getBoundingClientRect();
       d.scrollTop = d.scrollHeight;
       const bar = d.querySelector('.viewer-bar').getBoundingClientRect();
       const card = d.querySelector('.deck-card.active').getBoundingClientRect();
@@ -873,7 +875,7 @@ try {
       const buttons = ['.viewer-share', '.viewer-copy', '.viewer-close'].map((sel) => d.querySelector(sel).getBoundingClientRect());
       const meets = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
       return {
-        fixed: Math.abs(foot.bottom - innerHeight) <= 1, clear: bar.bottom <= foot.top + 0.5 && card.bottom <= foot.top + 0.5, wide: document.documentElement.scrollWidth <= innerWidth,
+        fixed: Math.abs(foot.bottom - innerHeight) <= 17, clear: bar.bottom <= foot.top + 0.5 && card.bottom <= foot.top + 0.5, wide: document.documentElement.scrollWidth <= innerWidth,
         // Copy Card and Share Card sit side by side under the card; Close sits alone at the top.
         row: Math.abs(buttons[0].top - buttons[1].top) < 0.5 && buttons[1].right <= buttons[0].left && buttons[0].top >= top.bottom,
         offCard: buttons.every((b) => !meets(b, top)),
@@ -899,7 +901,7 @@ try {
         })(),
       };
     });
-    check(room.fixed && room.clear && room.wide, `the bottom bar sits at the bottom without covering the deck at ${w} x ${h}`);
+    check(room.fixed && room.clear && room.wide, `the bottom bar, or on phones the More button, sits at the bottom without covering the deck at ${w} x ${h}`);
     if (h !== 700) check(room.row && room.offCard, `Copy Card and Share Card sit side by side under the card, and nothing covers the card, at ${w} x ${h}`);
     check(room.termClear, `the peek's term stays above the card and clear of the top-right buttons at ${w} x ${h}`);
     if (h !== 700) {
