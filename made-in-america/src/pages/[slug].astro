@@ -27,7 +27,7 @@ const headClass = word.term.length > 44 ? 'xlong' : word.term.length > 22 ? 'lon
       </div>
       <div class:list={['body', { dense: word.summary.length > 200 }]}>
         <p>{keepAffixes(word.summary)}</p>
-        {word.gloss && <p class="supplied" title="Definition supplied from a dictionary, not from the book">[{word.gloss}]</p>}
+        {word.gloss && <p class="supplied" title="Definition supplied and checked against a dictionary, not from the book">[{word.gloss}]</p>}
         {word.note && <p class="supplied" title="Supplied from outside the book">[{word.note}]</p>}
         {(others.length > 0 || word.subjects) && (
           <p class:list={['tracing', { many: others.length + (word.subjects?.length ?? 0) > 6 }]}>
